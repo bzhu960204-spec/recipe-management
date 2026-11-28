@@ -83,6 +83,11 @@ export interface RecipeSummary {
   lastCookedOn?: string | null;
   category?: CategoryRef | null;
   updatedAt: string;
+  /** Present only when the list is searched by ingredients on hand. */
+  matchedCount?: number;
+  missingCount?: number;
+  /** Up to five missing ingredient names, pantry staples and optional ones excluded. */
+  missing?: string[];
 }
 
 export interface RecipeDetail extends Omit<RecipeSummary, 'ingredientCount'> {

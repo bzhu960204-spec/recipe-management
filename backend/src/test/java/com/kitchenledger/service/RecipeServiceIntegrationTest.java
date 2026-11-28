@@ -230,7 +230,7 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     private static RecipeService.SearchFilters filters(String query) {
-        return new RecipeService.SearchFilters(query, null, null, null, null, null, null);
+        return RecipeService.SearchFilters.of(query);
     }
 
     private static List<String> titles(List<RecipeSummaryResponse> results) {

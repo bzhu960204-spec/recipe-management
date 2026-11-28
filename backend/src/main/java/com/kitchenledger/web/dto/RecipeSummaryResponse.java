@@ -7,6 +7,7 @@ import com.kitchenledger.domain.SourceType;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 
 /** Shape used by the middle list column: cheap enough to render hundreds of rows. */
 public record RecipeSummaryResponse(
@@ -24,7 +25,17 @@ public record RecipeSummaryResponse(
         int cookCount,
         LocalDate lastCookedOn,
         CategoryRef category,
-        Instant updatedAt) {
+        Instant updatedAt,
+        /** Only set when searching by ingredients on hand ("have"); omitted from the JSON otherwise. */
+        Integer matchedCount,
+        Integer missingCount,
+        List<String> missing) {
+
+    public RecipeSummaryResponse withMatch(int matched, int missingTotal, List<String> missingNames) {
+        return new RecipeSummaryResponse(id, title, sourceName, sourceType, imageUrl, imageKey, totalMinutes,
+                difficulty, favorite, wantToCook, ingredientCount, cookCount, lastCookedOn, category, updatedAt,
+                matched, missingTotal, missingNames);
+    }
 
     public record CategoryRef(Long id, String name, String slug) {
         public static CategoryRef from(Category category) {
@@ -48,6 +59,9 @@ public record RecipeSummaryResponse(
                 recipe.getCookCount(),
                 recipe.getLastCookedOn(),
                 CategoryRef.from(recipe.getCategory()),
-                recipe.getUpdatedAt());
+                recipe.getUpdatedAt(),
+                null,
+                null,
+                null);
     }
 }

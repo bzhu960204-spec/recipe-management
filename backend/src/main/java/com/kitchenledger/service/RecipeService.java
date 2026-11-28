@@ -17,19 +17,29 @@ import com.kitchenledger.web.dto.RecipeSummaryResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
 import com.kitchenledger.web.error.BadRequestException;
 import com.kitchenledger.web.error.NotFoundException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.query.QueryUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class RecipeService {
@@ -39,21 +49,24 @@ public class RecipeService {
     private final UserRepository userRepository;
     private final CategoryService categoryService;
     private final ImageStorageService imageStorage;
+    private final EntityManager entityManager;
 
     public RecipeService(
             RecipeRepository recipeRepository,
             CookLogRepository cookLogRepository,
             UserRepository userRepository,
             CategoryService categoryService,
-            ImageStorageService imageStorage) {
+            ImageStorageService imageStorage,
+            EntityManager entityManager) {
         this.recipeRepository = recipeRepository;
         this.cookLogRepository = cookLogRepository;
         this.userRepository = userRepository;
         this.categoryService = categoryService;
         this.imageStorage = imageStorage;
+        this.entityManager = entityManager;
     }
 
-    /** Optional filters; null means "no constraint". */
+    /** Optional filters; null (or an empty list) means "no constraint". */
     public record SearchFilters(
             String query,
             String categorySlug,
@@ -61,21 +74,113 @@ public class RecipeService {
             Difficulty difficulty,
             Integer maxMinutes,
             Boolean wantToCook,
-            Boolean neverCooked) {
+            Boolean neverCooked,
+            /** Ingredients on hand; when present, results are ranked by how well they match. */
+            List<String> have,
+            /** Pantry staples that never count as missing. */
+            List<String> ignore) {
+
+        public static SearchFilters of(String query) {
+            return new SearchFilters(query, null, null, null, null, null, null, List.of(), List.of());
+        }
+
+        Specification<Recipe> toSpecification(Long ownerId) {
+            return Specification.where(RecipeSpecifications.ownedBy(ownerId))
+                    .and(RecipeSpecifications.matchesText(query))
+                    .and(RecipeSpecifications.hasCategorySlug(categorySlug))
+                    .and(RecipeSpecifications.favoriteOnly(favorite))
+                    .and(RecipeSpecifications.hasDifficulty(difficulty))
+                    .and(RecipeSpecifications.maxTotalMinutes(maxMinutes))
+                    .and(RecipeSpecifications.wantToCookOnly(wantToCook))
+                    .and(RecipeSpecifications.neverCookedOnly(neverCooked));
+        }
     }
 
     @Transactional(readOnly = true)
     public Page<RecipeSummaryResponse> search(Long ownerId, SearchFilters filters, Pageable pageable) {
-        Specification<Recipe> spec = Specification.where(RecipeSpecifications.ownedBy(ownerId))
-                .and(RecipeSpecifications.matchesText(filters.query()))
-                .and(RecipeSpecifications.hasCategorySlug(filters.categorySlug()))
-                .and(RecipeSpecifications.favoriteOnly(filters.favorite()))
-                .and(RecipeSpecifications.hasDifficulty(filters.difficulty()))
-                .and(RecipeSpecifications.maxTotalMinutes(filters.maxMinutes()))
-                .and(RecipeSpecifications.wantToCookOnly(filters.wantToCook()))
-                .and(RecipeSpecifications.neverCookedOnly(filters.neverCooked()));
+        if (filters.have() != null && !filters.have().isEmpty()) {
+            return searchByIngredients(ownerId, filters, pageable);
+        }
+        return recipeRepository.findAll(filters.toSpecification(ownerId), pageable).map(RecipeSummaryResponse::from);
+    }
 
-        return recipeRepository.findAll(spec, pageable).map(RecipeSummaryResponse::from);
+    /**
+     * Ranks by ingredients on hand. The other filters still apply in SQL; scoring, ordering and paging
+     * happen in memory over just (recipe id, ingredient name) pairs, which suits a personal library.
+     * The requested sort only breaks ties.
+     */
+    private Page<RecipeSummaryResponse> searchByIngredients(Long ownerId, SearchFilters filters, Pageable pageable) {
+        List<IngredientMatcher.Match> ranked = rank(ownerId, filters, pageable.getSort());
+        if (ranked.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        int from = (int) Math.min(pageable.getOffset(), ranked.size());
+        List<IngredientMatcher.Match> page = ranked.subList(from, Math.min(from + pageable.getPageSize(), ranked.size()));
+        Map<Long, Recipe> recipes = new HashMap<>();
+        recipeRepository.findByIdIn(page.stream().map(IngredientMatcher.Match::recipeId).toList())
+                .forEach(recipe -> recipes.put(recipe.getId(), recipe));
+
+        List<RecipeSummaryResponse> content = page.stream()
+                .map(match -> RecipeSummaryResponse.from(recipes.get(match.recipeId()))
+                        .withMatch(match.matchedCount(), match.missingCount(), match.missing()))
+                .toList();
+        return new PageImpl<>(content, pageable, ranked.size());
+    }
+
+    /**
+     * A random recipe within the same filters as the list (with ingredients on hand, only recipes that
+     * match at least one). Recently shown ones ({@code exclude}) are skipped while anything else is
+     * left; when everything has been shown, they are allowed again.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Long> randomId(Long ownerId, SearchFilters filters, List<Long> exclude) {
+        if (filters.have() != null && !filters.have().isEmpty()) {
+            List<Long> matching = rank(ownerId, filters, Sort.unsorted()).stream()
+                    .map(IngredientMatcher.Match::recipeId).toList();
+            List<Long> fresh = matching.stream().filter(id -> !exclude.contains(id)).toList();
+            List<Long> pool = fresh.isEmpty() ? matching : fresh;
+            return pool.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(pool.get(ThreadLocalRandom.current().nextInt(pool.size())));
+        }
+
+        Specification<Recipe> spec = filters.toSpecification(ownerId);
+        Specification<Recipe> fresh = spec.and(RecipeSpecifications.idNotIn(exclude));
+        long count = recipeRepository.count(fresh);
+        if (count == 0) {
+            fresh = spec;
+            count = recipeRepository.count(spec);
+        }
+        if (count == 0) {
+            return Optional.empty();
+        }
+        int offset = ThreadLocalRandom.current().nextInt((int) Math.min(count, Integer.MAX_VALUE));
+        return recipeRepository.findAll(fresh, PageRequest.of(offset, 1, Sort.by("id")))
+                .stream().findFirst().map(Recipe::getId);
+    }
+
+    /** Recipes passing the SQL filters that match at least one ingredient on hand, best match first. */
+    private List<IngredientMatcher.Match> rank(Long ownerId, SearchFilters filters, Sort tieBreak) {
+        List<Long> candidates = ids(filters.toSpecification(ownerId), tieBreak);
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Integer> position = new HashMap<>();
+        for (int index = 0; index < candidates.size(); index++) {
+            position.put(candidates.get(index), index);
+        }
+        return IngredientMatcher.rank(
+                candidates, recipeRepository.findIngredientNames(candidates), filters.have(),
+                filters.ignore() == null ? List.of() : filters.ignore(), Comparator.comparing(position::get));
+    }
+
+    private List<Long> ids(Specification<Recipe> spec, Sort sort) {
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Long> query = cb.createQuery(Long.class);
+        Root<Recipe> root = query.from(Recipe.class);
+        query.select(root.get("id")).where(spec.toPredicate(root, query, cb));
+        query.orderBy(QueryUtils.toOrders(sort, root, cb));
+        return entityManager.createQuery(query).getResultList();
     }
 
     @Transactional(readOnly = true)

@@ -17,6 +17,10 @@ export interface RecipeFilters {
   favorite?: boolean;
   wantToCook?: boolean;
   neverCooked?: boolean;
+  /** Ingredients on hand, comma-separated; ranks the list by how well recipes match. */
+  have?: string;
+  /** Pantry staples (comma-separated) that never count as missing. Only sent together with `have`. */
+  ignore?: string;
   difficulty?: string;
   maxMinutes?: number;
   sort?: string;
@@ -57,6 +61,15 @@ export async function fetchAllRecipeSummaries(filters: RecipeFilters): Promise<R
   const separator = query ? '&' : '?';
   const page = await api.get<Page<RecipeSummary>>(`/api/recipes${query}${separator}size=200`);
   return page.content;
+}
+
+/** A random recipe id within the list's filters, avoiding `exclude`; rejects with a 404 when nothing matches. */
+export async function fetchRandomRecipeId(filters: RecipeFilters, exclude: number[]): Promise<number> {
+  const { sort: _sort, ...rest } = filters;
+  const result = await api.get<{ id: number }>(
+    `/api/recipes/random${toQueryString({ ...rest, exclude: exclude.join(',') })}`,
+  );
+  return result.id;
 }
 
 export function useRecipe(id: number | undefined) {
@@ -166,6 +179,53 @@ export function useDeleteCategory() {
       void client.invalidateQueries({ queryKey: ['categories'] });
       void client.invalidateQueries({ queryKey: ['recipes'] });
     },
+  });
+}
+
+/** Category names and membership show up in lists and detail pages, so refresh all three. */
+function useInvalidateCategories() {
+  const client = useQueryClient();
+  return () => {
+    void client.invalidateQueries({ queryKey: ['categories'] });
+    void client.invalidateQueries({ queryKey: ['recipes'] });
+    void client.invalidateQueries({ queryKey: ['recipe'] });
+  };
+}
+
+export function useRenameCategory() {
+  const invalidate = useInvalidateCategories();
+  return useMutation({
+    mutationFn: ({ id, name }: { id: number; name: string }) => api.patch<Category>(`/api/categories/${id}`, { name }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useMergeCategory() {
+  const invalidate = useInvalidateCategories();
+  return useMutation({
+    mutationFn: ({ id, targetId }: { id: number; targetId: number }) =>
+      api.post<Category>(`/api/categories/${id}/merge`, { targetId }),
+    onSuccess: invalidate,
+  });
+}
+
+/** Optimistic: the dialog has already moved the row, so the cache follows at once and reverts on failure. */
+export function useReorderCategories() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ordered: Category[]) =>
+      api.put<Category[]>(
+        '/api/categories/order',
+        ordered.map((category) => category.id),
+      ),
+    onMutate: async (ordered) => {
+      await client.cancelQueries({ queryKey: ['categories'] });
+      const previous = client.getQueryData<Category[]>(['categories']);
+      client.setQueryData(['categories'], ordered);
+      return { previous };
+    },
+    onError: (_error, _ordered, context) => client.setQueryData(['categories'], context?.previous),
+    onSettled: () => void client.invalidateQueries({ queryKey: ['categories'] }),
   });
 }
 

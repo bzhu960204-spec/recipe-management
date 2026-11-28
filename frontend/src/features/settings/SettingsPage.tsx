@@ -11,6 +11,7 @@ import { ApiError, api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/auth';
 import { THEMES, useThemeStore } from '@/stores/theme';
+import { PantrySection } from './PantrySection';
 
 export function SettingsPage() {
   useDocumentTitle('Settings');
@@ -83,6 +84,8 @@ export function SettingsPage() {
             ))}
           </div>
         </Card>
+
+        <PantrySection />
 
         <Card className="p-5">
           <h2 className="mb-4 text-lg font-semibold">Change password</h2>

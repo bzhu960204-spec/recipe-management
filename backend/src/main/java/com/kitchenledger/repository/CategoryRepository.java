@@ -2,6 +2,7 @@ package com.kitchenledger.repository;
 
 import com.kitchenledger.domain.Category;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -18,6 +19,13 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
     Optional<Category> findFirstByOwnerIdAndNameIgnoreCaseOrderByIdAsc(Long ownerId, String name);
 
     Optional<Category> findByIdAndOwnerId(Long id, Long ownerId);
+
+    @Query("select coalesce(max(c.sortOrder), -1) from Category c where c.owner.id = :ownerId")
+    int maxSortOrder(@Param("ownerId") Long ownerId);
+
+    @Modifying
+    @Query("update Recipe r set r.category = :target where r.category = :source")
+    int moveRecipes(@Param("source") Category source, @Param("target") Category target);
 
     /** Categories with no recipes are absent from the result; callers default them to zero. */
     @Query("""

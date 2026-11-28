@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { Bookmark, Check, ChefHat, Clock, Star } from 'lucide-react';
+import { Bookmark, Check, ChefHat, Clock, Settings2, Star } from 'lucide-react';
 import { Chip, Skeleton } from '@/components/ui/primitives';
 import { imageSrc } from '@/lib/api';
 import { cookedTimes } from '@/lib/cookLog';
@@ -93,6 +93,11 @@ export function RecipeList({ recipes, isLoading, selectedId, selectable, checked
               </span>
 
               <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                {recipe.category && (
+                  <span className="max-w-[8rem] truncate rounded-full bg-muted px-1.5 py-px text-[11px]">
+                    {recipe.category.name}
+                  </span>
+                )}
                 {recipe.sourceName && <span className="truncate">{recipe.sourceName}</span>}
                 {recipe.totalMinutes ? (
                   <span className="inline-flex items-center gap-1">
@@ -100,8 +105,10 @@ export function RecipeList({ recipes, isLoading, selectedId, selectable, checked
                     {formatMinutes(recipe.totalMinutes)}
                   </span>
                 ) : null}
+                {recipe.difficulty && <span className="capitalize">{recipe.difficulty.toLowerCase()}</span>}
                 {recipe.cookCount > 0 && <span>{cookedTimes(recipe.cookCount)}</span>}
               </span>
+              {recipe.matchedCount !== undefined && <MatchLine recipe={recipe} />}
             </span>
           </>
         );
@@ -138,14 +145,33 @@ export function RecipeList({ recipes, isLoading, selectedId, selectable, checked
   );
 }
 
+/** "✓ 3 · missing 2: soy sauce, starch" when searching by ingredients on hand. */
+export function MatchLine({ recipe }: { recipe: RecipeSummary }) {
+  const missing = recipe.missingCount ?? 0;
+  const names = recipe.missing ?? [];
+  const more = missing - names.length;
+  return (
+    <span className="mt-1 block text-xs">
+      <span className="font-semibold text-primary">✓ {recipe.matchedCount}</span>
+      <span className="text-muted-foreground">
+        {missing === 0
+          ? ' · nothing missing'
+          : ` · missing ${missing}: ${names.join(', ')}${more > 0 ? ` +${more}` : ''}`}
+      </span>
+    </span>
+  );
+}
+
 export function CategoryFilterRow({
   categories,
   activeSlug,
   onSelect,
+  onManage,
 }: {
   categories: Array<{ id: number; name: string; slug: string; recipeCount: number }>;
   activeSlug?: string;
   onSelect: (slug?: string) => void;
+  onManage: () => void;
 }) {
   return (
     <div className="flex gap-1.5 overflow-x-auto scrollbar-thin px-3 pb-2 lg:hidden">
@@ -160,6 +186,12 @@ export function CategoryFilterRow({
           </Chip>
         </button>
       ))}
+      <button type="button" onClick={onManage} className="shrink-0" aria-label="Manage categories">
+        <Chip>
+          <Settings2 />
+          Manage
+        </Chip>
+      </button>
     </div>
   );
 }

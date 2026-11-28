@@ -1,21 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Bookmark, CheckSquare, Download, Search, SlidersHorizontal, Star, Plus, Upload } from 'lucide-react';
+import {
+  Bookmark,
+  CheckSquare,
+  Dices,
+  Download,
+  LayoutGrid,
+  List,
+  Search,
+  SlidersHorizontal,
+  Star,
+  Plus,
+  Upload,
+  X,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Chip } from '@/components/ui/primitives';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';
+import { addTerms, recentRandomIds, rememberRandomId, splitTerms } from '@/lib/discovery';
 import { commitSummary, toCommitItems } from '@/lib/importPlan';
 import type { Difficulty, ImportPreview } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { usePantryStore } from '@/stores/pantry';
 import { ImportConfirmDialog } from './ImportConfirmDialog';
+import { ManageCategoriesDialog } from './ManageCategoriesDialog';
 import { RecipeDetail } from './RecipeDetail';
+import { RecipeGrid } from './RecipeGrid';
 import { RecipeList, CategoryFilterRow } from './RecipeList';
 import { exportRecipes } from './recipeExport';
 import { CategoryWall } from './CategoryWall';
-import { fetchAllRecipeSummaries, useImportCommit, useImportPreviewFile, useRecipes, useCategories } from './queries';
+import {
+  fetchAllRecipeSummaries,
+  fetchRandomRecipeId,
+  useImportCommit,
+  useImportPreviewFile,
+  useRecipes,
+  useCategories,
+} from './queries';
 
 const DURATION_FILTERS = [
   { label: '≤ 15 min', value: 15 },
@@ -40,6 +64,8 @@ const SORT_OPTIONS = [
 ];
 
 const SEARCH_DEBOUNCE_MS = 250;
+const VIEW_KEY = 'kl.listView';
+type ListView = 'list' | 'grid';
 
 export function RecipesPage() {
   const { id } = useParams();
@@ -65,6 +91,8 @@ export function RecipesPage() {
   const maxMinutes = searchParams.get('maxMinutes') ? Number(searchParams.get('maxMinutes')) : undefined;
   const difficulty = searchParams.get('difficulty') ?? undefined;
   const sort = searchParams.get('sort') ?? DEFAULT_SORT;
+  const have = useMemo(() => splitTerms(searchParams.get('have') ?? ''), [searchParams]);
+  const pantry = usePantryStore((state) => state.items);
   const newParam = searchParams.get('new');
   const newIds = useMemo(
     () =>
@@ -96,14 +124,60 @@ export function RecipesPage() {
     maxMinutes,
     difficulty,
     sort,
+    have: have.join(','),
+    ignore: have.length > 0 ? pantry.join(',') : '',
   };
-  const activeFilterCount = [favorite, wantToCook, neverCooked, maxMinutes, difficulty, sort !== DEFAULT_SORT].filter(
-    Boolean,
-  ).length;
+  const activeFilterCount = [
+    favorite,
+    wantToCook,
+    neverCooked,
+    maxMinutes,
+    difficulty,
+    have.length > 0,
+    sort !== DEFAULT_SORT,
+  ].filter(Boolean).length;
   const categories = useCategories();
   const recipes = useRecipes(filters);
   const previewFile = useImportPreviewFile();
   const commit = useImportCommit();
+  const [view, setView] = useState<ListView>(() => (localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list'));
+  const [managing, setManaging] = useState(false);
+  const [haveInput, setHaveInput] = useState('');
+  const [picking, setPicking] = useState(false);
+  // Wide screens with nothing open: the grid takes the detail column's space too (design decision F2).
+  const wideGrid = view === 'grid' && selectedId === undefined;
+
+  function changeView(next: ListView) {
+    setView(next);
+    localStorage.setItem(VIEW_KEY, next);
+  }
+
+  function addHave(text: string) {
+    const next = addTerms(have, text);
+    if (next.length !== have.length) setParam('have', next.join(','));
+    setHaveInput('');
+  }
+
+  function removeHave(term: string) {
+    setParam('have', have.filter((existing) => existing !== term).join(','));
+  }
+
+  async function surpriseMe() {
+    setPicking(true);
+    try {
+      const recipeId = await fetchRandomRecipeId(filters, recentRandomIds());
+      rememberRandomId(recipeId);
+      navigate({ pathname: `/recipes/${recipeId}`, search: searchParams.toString() });
+    } catch (cause) {
+      toast(
+        cause instanceof ApiError && cause.status === 404
+          ? 'No recipes match the current filters.'
+          : 'Could not pick a recipe.',
+      );
+    } finally {
+      setPicking(false);
+    }
+  }
 
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = recipes;
@@ -205,7 +279,14 @@ export function RecipesPage() {
   const recipeRows = pages.flatMap((page) => page.content);
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[clamp(300px,32vw,340px)_minmax(0,1fr)] lg:grid-cols-[clamp(210px,17vw,264px)_clamp(300px,24vw,360px)_minmax(0,1fr)]">
+    <div
+      className={cn(
+        'grid h-full min-h-0 grid-cols-1 md:grid-cols-[clamp(300px,32vw,340px)_minmax(0,1fr)]',
+        wideGrid
+          ? 'lg:grid-cols-[clamp(210px,17vw,264px)_minmax(0,1fr)]'
+          : 'lg:grid-cols-[clamp(210px,17vw,264px)_clamp(300px,24vw,360px)_minmax(0,1fr)]',
+      )}
+    >
       <aside className="hidden min-h-0 overflow-y-auto scrollbar-thin border-r border-border lg:block">
         <CategoryWall
           categories={categories.data ?? []}
@@ -213,6 +294,7 @@ export function RecipesPage() {
           activeSlug={categorySlug}
           totalCount={totalCount}
           onSelect={selectCategory}
+          onManage={() => setManaging(true)}
         />
       </aside>
 
@@ -314,13 +396,43 @@ export function RecipesPage() {
                   </button>
                 ))}
               </div>
+              <div>
+                <Input
+                  aria-label="Ingredients I have"
+                  placeholder="I have… (e.g. eggs, tomato; Enter to add)"
+                  value={haveInput}
+                  onChange={(event) => setHaveInput(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && haveInput.trim()) {
+                      event.preventDefault();
+                      addHave(haveInput);
+                    }
+                    if (event.key === 'Backspace' && !haveInput && have.length > 0) removeHave(have[have.length - 1]);
+                  }}
+                  onBlur={() => haveInput.trim() && addHave(haveInput)}
+                />
+                {have.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {have.map((term) => (
+                      <button key={term} type="button" onClick={() => removeHave(term)} aria-label={`Remove ${term}`}>
+                        <Chip active>
+                          {term}
+                          <X />
+                        </Chip>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <Select
                 aria-label="Sort recipes"
-                value={sort}
+                value={have.length > 0 ? 'match' : sort}
+                disabled={have.length > 0}
                 onChange={(event) =>
                   setParam('sort', event.target.value === DEFAULT_SORT ? undefined : event.target.value)
                 }
               >
+                {have.length > 0 && <option value="match">Best match</option>}
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
@@ -358,29 +470,67 @@ export function RecipesPage() {
               </Button>
             </div>
           ) : (
-            <p className="mt-2 text-xs text-muted-foreground">
-              {totalCount} {totalCount === 1 ? 'recipe' : 'recipes'}
-              {categorySlug
-                ? ` in ${categories.data?.find((category) => category.slug === categorySlug)?.name ?? categorySlug}`
-                : ''}
-            </p>
+            <div className="mt-2 flex items-center gap-1">
+              <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                {totalCount} {totalCount === 1 ? 'recipe' : 'recipes'}
+                {categorySlug
+                  ? ` in ${categories.data?.find((category) => category.slug === categorySlug)?.name ?? categorySlug}`
+                  : ''}
+              </p>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Surprise me: open a random recipe from this list"
+                title="Surprise me"
+                onClick={() => void surpriseMe()}
+                disabled={picking}
+              >
+                <Dices />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={view === 'grid' ? 'Show as list' : 'Show as grid'}
+                title={view === 'grid' ? 'List view' : 'Grid view'}
+                onClick={() => changeView(view === 'grid' ? 'list' : 'grid')}
+              >
+                {view === 'grid' ? <List /> : <LayoutGrid />}
+              </Button>
+            </div>
           )}
 
           {actionError && !importPreview && <p className="mt-2 text-xs text-destructive">{actionError}</p>}
         </header>
 
-        <CategoryFilterRow categories={categories.data ?? []} activeSlug={categorySlug} onSelect={selectCategory} />
+        <CategoryFilterRow
+          categories={categories.data ?? []}
+          activeSlug={categorySlug}
+          onSelect={selectCategory}
+          onManage={() => setManaging(true)}
+        />
 
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-          <RecipeList
-            recipes={recipeRows}
-            isLoading={recipes.isLoading}
-            selectedId={selectedId}
-            selectable={selectMode}
-            checkedIds={selectedIds}
-            newIds={newIds}
-            onToggle={toggleSelect}
-          />
+          {view === 'grid' ? (
+            <RecipeGrid
+              recipes={recipeRows}
+              isLoading={recipes.isLoading}
+              selectedId={selectedId}
+              selectable={selectMode}
+              checkedIds={selectedIds}
+              newIds={newIds}
+              onToggle={toggleSelect}
+            />
+          ) : (
+            <RecipeList
+              recipes={recipeRows}
+              isLoading={recipes.isLoading}
+              selectedId={selectedId}
+              selectable={selectMode}
+              checkedIds={selectedIds}
+              newIds={newIds}
+              onToggle={toggleSelect}
+            />
+          )}
           {hasNextPage && (
             <div ref={loadMoreRef} className="flex justify-center px-3 pb-4">
               <Button variant="ghost" size="sm" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
@@ -400,7 +550,7 @@ export function RecipesPage() {
         )}
       </section>
 
-      <section className={cn('min-h-0', selectedId ? 'block' : 'hidden md:block')}>
+      <section className={cn('min-h-0', selectedId ? 'block' : 'hidden md:block', wideGrid && 'lg:hidden')}>
         {selectedId ? (
           <RecipeDetail id={selectedId} />
         ) : (
@@ -409,6 +559,16 @@ export function RecipesPage() {
           </div>
         )}
       </section>
+
+      {managing && (
+        <ManageCategoriesDialog
+          categories={categories.data ?? []}
+          onClose={() => setManaging(false)}
+          onRemoved={(slug) => {
+            if (slug === categorySlug) setParam('category', undefined);
+          }}
+        />
+      )}
 
       {importPreview && (
         <ImportConfirmDialog

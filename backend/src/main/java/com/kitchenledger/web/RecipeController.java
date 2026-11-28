@@ -1,6 +1,7 @@
 package com.kitchenledger.web;
 
 import com.kitchenledger.domain.Difficulty;
+import com.kitchenledger.repository.SearchText;
 import com.kitchenledger.security.CurrentUser;
 import com.kitchenledger.service.ImageStorageService;
 import com.kitchenledger.service.RecipeService;
@@ -8,6 +9,7 @@ import com.kitchenledger.service.SourceThumbnailService;
 import com.kitchenledger.web.dto.RecipeDetailResponse;
 import com.kitchenledger.web.dto.RecipeSummaryResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
+import com.kitchenledger.web.error.NotFoundException;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/recipes")
@@ -52,15 +56,45 @@ public class RecipeController {
             @RequestParam(required = false) Integer maxMinutes,
             @RequestParam(required = false) Boolean wantToCook,
             @RequestParam(required = false) Boolean neverCooked,
+            @RequestParam(required = false) String have,
+            @RequestParam(required = false) String ignore,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             @RequestParam(defaultValue = "updatedAt,desc") String sort) {
 
-        RecipeService.SearchFilters filters = new RecipeService.SearchFilters(
-                q, category, favorite, difficulty, maxMinutes, wantToCook, neverCooked);
+        RecipeService.SearchFilters filters =
+                filters(q, category, favorite, difficulty, maxMinutes, wantToCook, neverCooked, have, ignore);
         return recipeService.search(
                 CurrentUser.requireId(), filters,
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE), parseSort(sort)));
+    }
+
+    /** "Surprise me": one recipe id from the same filters as the list, avoiding the recently shown ones. */
+    @GetMapping("/random")
+    public RandomResponse random(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) String category,
+            @RequestParam(required = false) Boolean favorite,
+            @RequestParam(required = false) Difficulty difficulty,
+            @RequestParam(required = false) Integer maxMinutes,
+            @RequestParam(required = false) Boolean wantToCook,
+            @RequestParam(required = false) Boolean neverCooked,
+            @RequestParam(required = false) String have,
+            @RequestParam(required = false) String ignore,
+            @RequestParam(required = false) List<Long> exclude) {
+
+        RecipeService.SearchFilters filters =
+                filters(q, category, favorite, difficulty, maxMinutes, wantToCook, neverCooked, have, ignore);
+        return recipeService.randomId(CurrentUser.requireId(), filters, exclude == null ? List.of() : exclude)
+                .map(RandomResponse::new)
+                .orElseThrow(() -> new NotFoundException("No recipes match the current filters"));
+    }
+
+    private static RecipeService.SearchFilters filters(
+            String q, String category, Boolean favorite, Difficulty difficulty, Integer maxMinutes,
+            Boolean wantToCook, Boolean neverCooked, String have, String ignore) {
+        return new RecipeService.SearchFilters(q, category, favorite, difficulty, maxMinutes, wantToCook,
+                neverCooked, SearchText.terms(have), SearchText.terms(ignore));
     }
 
     @GetMapping("/{id}")
@@ -138,6 +172,9 @@ public class RecipeController {
     }
 
     public record FavoriteRequest(boolean favorite) {
+    }
+
+    public record RandomResponse(Long id) {
     }
 
     public record WantToCookRequest(boolean wantToCook) {

@@ -138,8 +138,8 @@ class CookLogServiceIntegrationTest extends IntegrationTestSupport {
 
     private List<RecipeSummaryResponse> summaries(
             Long owner, String query, Sort sort, Boolean wantToCook, Boolean neverCooked) {
-        RecipeService.SearchFilters filters =
-                new RecipeService.SearchFilters(query, null, null, null, null, wantToCook, neverCooked);
+        RecipeService.SearchFilters filters = new RecipeService.SearchFilters(
+                query, null, null, null, null, wantToCook, neverCooked, List.of(), List.of());
         PageRequest page = sort == null ? PageRequest.of(0, 50) : PageRequest.of(0, 50, sort);
         return recipeService.search(owner, filters, page).getContent();
     }
