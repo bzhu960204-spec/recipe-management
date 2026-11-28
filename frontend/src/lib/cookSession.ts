@@ -24,10 +24,20 @@ export interface CookSession {
   currentStepId: number | null;
   doneStepIds: number[];
   checkedIngredientIds: number[];
+  /** May be fractional once scaled from an ingredient on hand (U4.3). */
   servings: number | null;
+  /** Set when the servings came from "I have 300 g of …"; any other servings change clears it. */
+  scaledBy?: ScaledBy | null;
   timers: CookTimer[];
   startedAt: number;
   updatedAt: number;
+}
+
+export interface ScaledBy {
+  ingredientId: number;
+  amount: number;
+  /** The unit as the cook typed it (follows the original/metric display at that moment). */
+  unit: string | null;
 }
 
 export interface RecipeShape {
@@ -84,6 +94,7 @@ export function reconcile(session: CookSession, recipe: RecipeShape): CookSessio
     currentStepId,
     doneStepIds,
     checkedIngredientIds: session.checkedIngredientIds.filter((id) => ingredientIds.has(id)),
+    scaledBy: session.scaledBy && ingredientIds.has(session.scaledBy.ingredientId) ? session.scaledBy : null,
     timers,
   };
 }
@@ -161,7 +172,22 @@ export function toggleIngredient(session: CookSession, ingredientId: number, now
 }
 
 export function setServings(session: CookSession, servings: number, now: number): CookSession {
-  return touch(session, now, { servings });
+  return touch(session, now, { servings, scaledBy: null });
+}
+
+/** "I have 300 g of fish": servings follow from the amount on hand, and the anchor is remembered. */
+export function scaleToIngredient(
+  session: CookSession,
+  servings: number,
+  scaledBy: ScaledBy,
+  now: number,
+): CookSession {
+  return touch(session, now, { servings, scaledBy });
+}
+
+/** Back to the recipe's own servings. */
+export function resetServings(session: CookSession, now: number): CookSession {
+  return touch(session, now, { servings: null, scaledBy: null });
 }
 
 // ---- Timers ----------------------------------------------------------------------------------------

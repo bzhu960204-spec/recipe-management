@@ -50,6 +50,7 @@ export function detailToUpsert(detail: RecipeDetail): RecipeUpsert {
       instruction: step.instruction,
       durationSeconds: step.durationSeconds,
       temperatureC: step.temperatureC,
+      videoSeconds: step.videoSeconds ?? null,
       imageUrl: step.imageUrl ?? null,
       uses: step.usedIngredientIds.map((id) => refById.get(id)).filter((ref): ref is string => ref !== undefined),
     })),

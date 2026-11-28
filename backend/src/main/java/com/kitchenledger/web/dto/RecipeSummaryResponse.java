@@ -6,6 +6,7 @@ import com.kitchenledger.domain.Recipe;
 import com.kitchenledger.domain.SourceType;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 /** Shape used by the middle list column: cheap enough to render hundreds of rows. */
 public record RecipeSummaryResponse(
@@ -18,7 +19,10 @@ public record RecipeSummaryResponse(
         Integer totalMinutes,
         Difficulty difficulty,
         boolean favorite,
+        boolean wantToCook,
         int ingredientCount,
+        int cookCount,
+        LocalDate lastCookedOn,
         CategoryRef category,
         Instant updatedAt) {
 
@@ -39,7 +43,10 @@ public record RecipeSummaryResponse(
                 recipe.getTotalMinutes(),
                 recipe.getDifficulty(),
                 recipe.isFavorite(),
+                recipe.isWantToCook(),
                 recipe.getIngredientCount(),
+                recipe.getCookCount(),
+                recipe.getLastCookedOn(),
                 CategoryRef.from(recipe.getCategory()),
                 recipe.getUpdatedAt());
     }

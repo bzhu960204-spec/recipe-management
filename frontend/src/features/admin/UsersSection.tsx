@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { KeyRound, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Card, Chip, Skeleton } from '@/components/ui/primitives';
 import { ApiError } from '@/lib/api';
 import type { Role, User } from '@/lib/types';
@@ -82,8 +83,7 @@ export function UsersSection({ currentUserId }: { currentUserId?: number }) {
               autoComplete="off"
               required
             />
-            <Input
-              type="password"
+            <PasswordInput
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               placeholder={`Password (at least ${MIN_PASSWORD_LENGTH} characters)`}
@@ -206,9 +206,8 @@ function UserRow({
 
       {showReset && (
         <form onSubmit={submitReset} className="mt-2 flex flex-wrap gap-2">
-          <Input
-            type="password"
-            className="max-w-xs"
+          <PasswordInput
+            containerClassName="max-w-xs"
             autoComplete="new-password"
             placeholder={`New password (at least ${MIN_PASSWORD_LENGTH} characters)`}
             value={newPassword}

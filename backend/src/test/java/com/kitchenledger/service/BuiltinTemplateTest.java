@@ -44,6 +44,7 @@ class BuiltinTemplateTest {
         assertThat(recipe.title()).isEqualTo("炸鱼柳");
         assertThat(recipe.ingredients()).isNotEmpty();
         assertThat(recipe.steps()).isNotEmpty();
+        assertThat(recipe.steps()).anyMatch(step -> step.videoSeconds() != null);
         assertThat(recipe.category()).isNotBlank();
     }
 

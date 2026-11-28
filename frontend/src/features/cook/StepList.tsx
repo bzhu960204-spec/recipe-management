@@ -15,6 +15,7 @@ interface Props {
   onSelect: (stepId: number) => void;
   onToggleDone: (stepId: number) => void;
   onTimer: (step: Step) => void;
+  onVideo?: (seconds: number) => void;
   onPrevious: () => void;
   onNext: () => void;
 }
@@ -31,6 +32,7 @@ export function StepList({
   onSelect,
   onToggleDone,
   onTimer,
+  onVideo,
   onPrevious,
   onNext,
 }: Props) {
@@ -99,6 +101,7 @@ export function StepList({
               onSelect={() => onSelect(step.id)}
               onToggleDone={() => onToggleDone(step.id)}
               onTimer={() => onTimer(step)}
+              onVideo={onVideo}
             />
           </li>
         );

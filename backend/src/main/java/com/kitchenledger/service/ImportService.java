@@ -8,6 +8,7 @@ import com.kitchenledger.domain.SourceType;
 import com.kitchenledger.service.ingredient.IngredientParser;
 import com.kitchenledger.service.ingredient.ParsedIngredient;
 import com.kitchenledger.web.dto.ImportPreviewResponse;
+import com.kitchenledger.web.dto.ImportPreviewResponse.Warning;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
 import com.kitchenledger.web.error.BadRequestException;
 import org.springframework.stereotype.Service;
@@ -61,9 +62,9 @@ public class ImportService {
 
         List<ImportPreviewResponse.Item> items = new ArrayList<>();
         for (int index = 0; index < recipeNodes.size(); index++) {
-            List<String> warnings = new ArrayList<>();
+            List<Warning> warnings = new ArrayList<>();
             RecipeUpsertRequest recipe = toRecipe(recipeNodes.get(index), appExport, warnings);
-            items.add(new ImportPreviewResponse.Item(index, recipe, warnings));
+            items.add(new ImportPreviewResponse.Item(index, recipe, warnings, List.of()));
         }
         return new ImportPreviewResponse(items.size(), items);
     }
@@ -98,9 +99,9 @@ public class ImportService {
         return nodes;
     }
 
-    private RecipeUpsertRequest toRecipe(JsonNode node, boolean appExport, List<String> warnings) {
+    private RecipeUpsertRequest toRecipe(JsonNode node, boolean appExport, List<Warning> warnings) {
         if (!node.isObject()) {
-            warnings.add("Entry is not a JSON object and was skipped");
+            warn(warnings, null, "Entry is not a JSON object and was skipped");
             return placeholder(node);
         }
 
@@ -109,7 +110,7 @@ public class ImportService {
         String title = text(node, "title", "name");
         if (title == null || title.isBlank()) {
             title = "Untitled recipe";
-            warnings.add("Missing title; set a placeholder");
+            warn(warnings, "title", "Missing title; set a placeholder");
         }
 
         String personalNotes = appExport ? text(node, "notes", "personalNotes") : text(node, "personalNotes");
@@ -138,7 +139,7 @@ public class ImportService {
                 null, null, null, List.of(), List.of(), node.toString());
     }
 
-    private void reportUnknownKeys(JsonNode node, List<String> warnings) {
+    private void reportUnknownKeys(JsonNode node, List<Warning> warnings) {
         List<String> unknown = new ArrayList<>();
         Iterator<String> names = node.fieldNames();
         while (names.hasNext()) {
@@ -148,11 +149,11 @@ public class ImportService {
             }
         }
         if (!unknown.isEmpty()) {
-            warnings.add("Ignored unrecognised field(s): " + String.join(", ", unknown));
+            warn(warnings, null, "Ignored unrecognised field(s): " + String.join(", ", unknown));
         }
     }
 
-    private RecipeUpsertRequest.SourceInput readSource(JsonNode node, List<String> warnings) {
+    private RecipeUpsertRequest.SourceInput readSource(JsonNode node, List<Warning> warnings) {
         JsonNode source = node.get("source");
         String url = null;
         String name = null;
@@ -182,7 +183,7 @@ public class ImportService {
         }
 
         if (url != null && !isSafeHttpUrl(url)) {
-            warnings.add("Dropped source URL with an unsupported scheme");
+            warn(warnings, "source.url", "Dropped source URL with an unsupported scheme");
             url = null;
         }
         if (name == null && url != null) {
@@ -194,31 +195,31 @@ public class ImportService {
         return new RecipeUpsertRequest.SourceInput(url, name, type);
     }
 
-    private SourceType readSourceType(String value, List<String> warnings) {
+    private SourceType readSourceType(String value, List<Warning> warnings) {
         if (value == null || value.isBlank()) {
             return null;
         }
         try {
             return SourceType.valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            warnings.add("Unknown source type '" + value + "'; left blank");
+            warn(warnings, "source.type", "Unknown source type '" + value + "'; left blank");
             return null;
         }
     }
 
-    private String readImageUrl(JsonNode node, List<String> warnings) {
+    private String readImageUrl(JsonNode node, List<Warning> warnings) {
         String url = text(node, "imageUrl", "image");
         if (url == null) {
             return null;
         }
         if (!isSafeHttpUrl(url)) {
-            warnings.add("Dropped image URL with an unsupported scheme");
+            warn(warnings, "imageUrl", "Dropped image URL with an unsupported scheme");
             return null;
         }
         return url;
     }
 
-    private RecipeUpsertRequest.ServingsInput readServings(JsonNode node, List<String> warnings) {
+    private RecipeUpsertRequest.ServingsInput readServings(JsonNode node, List<Warning> warnings) {
         JsonNode servings = node.has("servings") ? node.get("servings") : node.get("serves");
         if (servings == null || servings.isNull()) {
             return null;
@@ -228,7 +229,7 @@ public class ImportService {
             BigDecimal amount = decimal(servings.get("amount"));
             String unit = text(servings, "unit");
             if (amount == null) {
-                warnings.add("Servings amount was not a number; left blank");
+                warn(warnings, "servings", "Servings amount was not a number; left blank");
             }
             return amount == null && unit == null ? null : new RecipeUpsertRequest.ServingsInput(amount, unit);
         }
@@ -238,7 +239,7 @@ public class ImportService {
         if (servings.isTextual()) {
             BigDecimal[] range = ingredientParser.parseQuantityRange(servings.asText());
             if (range[0] == null) {
-                warnings.add("Could not read servings from '" + servings.asText() + "'");
+                warn(warnings, "servings", "Could not read servings from '" + servings.asText() + "'");
                 return null;
             }
             return new RecipeUpsertRequest.ServingsInput(range[0], "servings");
@@ -246,7 +247,7 @@ public class ImportService {
         return null;
     }
 
-    private RecipeUpsertRequest.TimesInput readTimes(JsonNode node, List<String> warnings) {
+    private RecipeUpsertRequest.TimesInput readTimes(JsonNode node, List<Warning> warnings) {
         JsonNode times = node.get("times");
         JsonNode holder = times != null && times.isObject() ? times : node;
 
@@ -264,7 +265,7 @@ public class ImportService {
         return new RecipeUpsertRequest.TimesInput(prep, cook, total);
     }
 
-    private Integer minutes(JsonNode node, List<String> warnings, String... keys) {
+    private Integer minutes(JsonNode node, List<Warning> warnings, String... keys) {
         for (String key : keys) {
             JsonNode value = node.get(key);
             if (value == null || value.isNull()) {
@@ -278,13 +279,13 @@ public class ImportService {
                 if (range[0] != null) {
                     return range[0].intValue();
                 }
-                warnings.add("Could not read a duration from '" + value.asText() + "'");
+                warn(warnings, "times." + keys[0], "Could not read a duration from '" + value.asText() + "'");
             }
         }
         return null;
     }
 
-    private Difficulty readDifficulty(JsonNode node, List<String> warnings) {
+    private Difficulty readDifficulty(JsonNode node, List<Warning> warnings) {
         String value = text(node, "difficulty");
         if (value == null) {
             return null;
@@ -292,7 +293,7 @@ public class ImportService {
         try {
             return Difficulty.valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException ex) {
-            warnings.add("Unknown difficulty '" + value + "'; left blank");
+            warn(warnings, "difficulty", "Unknown difficulty '" + value + "'; left blank");
             return null;
         }
     }
@@ -306,10 +307,10 @@ public class ImportService {
         return value.isEmpty() ? null : value;
     }
 
-    private List<RecipeUpsertRequest.IngredientInput> readIngredients(JsonNode node, List<String> warnings) {
+    private List<RecipeUpsertRequest.IngredientInput> readIngredients(JsonNode node, List<Warning> warnings) {
         JsonNode ingredients = node.get("ingredients");
         if (ingredients == null || !ingredients.isArray() || ingredients.isEmpty()) {
-            warnings.add("No ingredients found");
+            warn(warnings, "ingredients", "No ingredients found");
             return List.of();
         }
 
@@ -322,7 +323,7 @@ public class ImportService {
                 continue;
             }
             if (!entry.isObject()) {
-                warnings.add("Ingredient " + position + " was not text or an object and was skipped");
+                warn(warnings, null, "Ingredient " + position + " was not text or an object and was skipped");
                 continue;
             }
 
@@ -332,16 +333,17 @@ public class ImportService {
 
             if (name == null && raw != null) {
                 ParsedIngredient parsed = ingredientParser.parse(raw);
+                warn(warnings, "ingredients[" + result.size() + "].name",
+                        "Ingredient " + position + " had no name; parsed it from the raw text");
                 result.add(fromParsed(parsed, text(entry, "ref", "id"), section));
-                warnings.add("Ingredient " + position + " had no name; parsed it from the raw text");
                 continue;
             }
             if (name == null) {
-                warnings.add("Ingredient " + position + " had no usable name and was skipped");
+                warn(warnings, null, "Ingredient " + position + " had no usable name and was skipped");
                 continue;
             }
 
-            BigDecimal[] range = readQuantity(entry, position, warnings);
+            BigDecimal[] range = readQuantity(entry, position, "ingredients[" + result.size() + "].quantity", warnings);
             result.add(new RecipeUpsertRequest.IngredientInput(
                     text(entry, "ref", "id"),
                     section,
@@ -357,7 +359,7 @@ public class ImportService {
         return result;
     }
 
-    private BigDecimal[] readQuantity(JsonNode entry, int position, List<String> warnings) {
+    private BigDecimal[] readQuantity(JsonNode entry, int position, String path, List<Warning> warnings) {
         JsonNode quantity = entry.has("quantity") ? entry.get("quantity") : entry.get("amount");
         if (quantity == null || quantity.isNull()) {
             return new BigDecimal[2];
@@ -368,7 +370,7 @@ public class ImportService {
         if (quantity.isTextual()) {
             BigDecimal[] range = ingredientParser.parseQuantityRange(quantity.asText());
             if (range[0] == null) {
-                warnings.add("Ingredient " + position + ": could not read quantity '" + quantity.asText() + "'");
+                warn(warnings, path, "Ingredient " + position + ": could not read quantity '" + quantity.asText() + "'");
             }
             return range;
         }
@@ -389,10 +391,10 @@ public class ImportService {
                 parsed.optional());
     }
 
-    private List<RecipeUpsertRequest.StepInput> readSteps(JsonNode node, List<String> warnings) {
+    private List<RecipeUpsertRequest.StepInput> readSteps(JsonNode node, List<Warning> warnings) {
         JsonNode steps = node.has("steps") ? node.get("steps") : node.get("instructions");
         if (steps == null || !steps.isArray() || steps.isEmpty()) {
-            warnings.add("No steps found");
+            warn(warnings, "steps", "No steps found");
             return List.of();
         }
 
@@ -405,17 +407,17 @@ public class ImportService {
                     continue;
                 }
                 result.add(new RecipeUpsertRequest.StepInput(
-                        null, null, entry.asText().trim(), null, null, null, List.of()));
+                        null, null, entry.asText().trim(), null, null, null, null, List.of()));
                 continue;
             }
             if (!entry.isObject()) {
-                warnings.add("Step " + position + " was not text or an object and was skipped");
+                warn(warnings, null, "Step " + position + " was not text or an object and was skipped");
                 continue;
             }
 
             String instruction = text(entry, "text", "instruction", "body", "description");
             if (instruction == null || instruction.isBlank()) {
-                warnings.add("Step " + position + " had no text and was skipped");
+                warn(warnings, null, "Step " + position + " had no text and was skipped");
                 continue;
             }
 
@@ -425,10 +427,47 @@ public class ImportService {
                     instruction,
                     readDurationSeconds(entry),
                     readTemperature(entry),
+                    readVideoSeconds(entry, position, "steps[" + result.size() + "].videoSeconds", warnings),
                     text(entry, "imageUrl"),
                     readUses(entry)));
         }
         return result;
+    }
+
+    /** {@code videoSeconds} as a number, or {@code videoTimestamp} as "2:15" / "1:02:03". */
+    private Integer readVideoSeconds(JsonNode entry, int position, String path, List<Warning> warnings) {
+        JsonNode seconds = entry.get("videoSeconds");
+        if (seconds != null && seconds.isNumber() && seconds.asInt() >= 0) {
+            return seconds.asInt();
+        }
+        JsonNode timestamp = entry.has("videoTimestamp") ? entry.get("videoTimestamp") : seconds;
+        if (timestamp == null || timestamp.isNull()
+                || (timestamp.isTextual() && timestamp.asText().isBlank())) {
+            return null;
+        }
+        Integer parsed = timestamp.isTextual() ? parseTimestamp(timestamp.asText()) : null;
+        if (parsed == null) {
+            warn(warnings, path, "Step " + position + ": could not read video time '" + timestamp.asText() + "'");
+        }
+        return parsed;
+    }
+
+    /** "135", "2:15" or "1:02:03" to seconds; null when it is none of those. */
+    static Integer parseTimestamp(String value) {
+        String trimmed = value.trim();
+        if (!trimmed.matches("\\d+(:\\d{1,2}){0,2}")) {
+            return null;
+        }
+        String[] parts = trimmed.split(":");
+        int total = 0;
+        for (int index = 0; index < parts.length; index++) {
+            int part = Integer.parseInt(parts[index]);
+            if (index > 0 && part >= 60) {
+                return null;
+            }
+            total = total * 60 + part;
+        }
+        return total;
     }
 
     private Integer readDurationSeconds(JsonNode entry) {
@@ -494,6 +533,10 @@ public class ImportService {
         } catch (IllegalArgumentException ex) {
             return null;
         }
+    }
+
+    private static void warn(List<Warning> warnings, String path, String message) {
+        warnings.add(new Warning(message, path));
     }
 
     private static BigDecimal decimal(JsonNode node) {

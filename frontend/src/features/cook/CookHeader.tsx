@@ -2,6 +2,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { ArrowLeft, Bell, Check, ListChecks, MoreHorizontal, RotateCcw, Type, Zap, ZapOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/primitives';
+import { formatServings } from '@/lib/quantity';
 import { cn } from '@/lib/utils';
 import { FONT_SCALES } from './fontScales';
 
@@ -49,7 +50,7 @@ export function CookHeader({
         <h1 className="truncate text-base font-semibold">{title}</h1>
         <p className="text-xs text-muted-foreground">
           Step {stepNumber} of {stepCount}
-          {servings ? ` · serves ${servings}` : ''}
+          {servings ? ` · serves ${formatServings(servings)}` : ''}
         </p>
       </div>
 

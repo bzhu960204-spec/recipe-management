@@ -6,6 +6,7 @@ import com.kitchenledger.domain.SourceType;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 public record RecipeDetailResponse(
@@ -24,6 +25,9 @@ public record RecipeDetailResponse(
         Integer totalMinutes,
         Difficulty difficulty,
         boolean favorite,
+        boolean wantToCook,
+        int cookCount,
+        LocalDate lastCookedOn,
         String personalNotes,
         String tips,
         RecipeSummaryResponse.CategoryRef category,
@@ -49,6 +53,9 @@ public record RecipeDetailResponse(
                 recipe.getTotalMinutes(),
                 recipe.getDifficulty(),
                 recipe.isFavorite(),
+                recipe.isWantToCook(),
+                recipe.getCookCount(),
+                recipe.getLastCookedOn(),
                 recipe.getPersonalNotes(),
                 recipe.getTips(),
                 RecipeSummaryResponse.CategoryRef.from(recipe.getCategory()),

@@ -1,5 +1,6 @@
 import type { BasicsPayload, ImportMode, IngredientPayload } from '@/lib/sectionImport';
 import type { Difficulty, RecipeUpsert, SourceType } from '@/lib/types';
+import { formatVideoTime, parseVideoTime } from '@/lib/youtube';
 
 export interface IngredientDraft {
   uid: string;
@@ -22,6 +23,8 @@ export interface StepDraft {
   instruction: string;
   durationMinutes: string;
   temperatureC: string;
+  /** "m:ss" (or "h:mm:ss") where the step starts in the source video. */
+  videoTime: string;
   /** Ingredient uids, not refs: a row keeps its link even while its name is being retyped. */
   uses: string[];
 }
@@ -63,6 +66,10 @@ export function numberText(value: number | null | undefined): string {
   return value == null ? '' : String(value);
 }
 
+export function videoTimeText(seconds: number | null | undefined): string {
+  return seconds == null ? '' : formatVideoTime(seconds);
+}
+
 export function numberOrNull(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -99,6 +106,7 @@ export function newStep(): StepDraft {
     instruction: '',
     durationMinutes: '',
     temperatureC: '',
+    videoTime: '',
     uses: [],
   };
 }
@@ -151,6 +159,7 @@ export function toDraft(value: RecipeUpsert): Draft {
       instruction: step.instruction,
       durationMinutes: step.durationSeconds == null ? '' : String(Math.round(step.durationSeconds / 60)),
       temperatureC: numberText(step.temperatureC),
+      videoTime: videoTimeText(step.videoSeconds),
       uses: (step.uses ?? [])
         .map((reference) => uidByKey.get(reference.toLowerCase()))
         .filter((uid): uid is string => uid !== undefined),
@@ -209,6 +218,7 @@ export function toUpsert(draft: Draft): RecipeUpsert {
           instruction: step.instruction.trim(),
           durationSeconds: minutes == null ? null : Math.round(minutes * 60),
           temperatureC: numberOrNull(step.temperatureC),
+          videoSeconds: parseVideoTime(step.videoTime),
           uses: step.uses.map((uid) => refByUid.get(uid)).filter((ref): ref is string => ref !== undefined),
         };
       }),

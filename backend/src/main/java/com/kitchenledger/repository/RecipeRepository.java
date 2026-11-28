@@ -7,7 +7,10 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface RecipeRepository extends JpaRepository<Recipe, Long>, JpaSpecificationExecutor<Recipe> {
@@ -20,4 +23,16 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long>, JpaSpecif
     Optional<Recipe> findByIdAndOwnerId(Long id, Long ownerId);
 
     boolean existsByIdAndOwnerId(Long id, Long ownerId);
+
+    /** Just enough of every recipe to spot an import that is already in the library. */
+    @Query("select r.id as id, r.title as title, r.sourceUrl as sourceUrl from Recipe r where r.owner.id = :ownerId")
+    List<RecipeIdentity> findIdentitiesByOwnerId(@Param("ownerId") Long ownerId);
+
+    interface RecipeIdentity {
+        Long getId();
+
+        String getTitle();
+
+        String getSourceUrl();
+    }
 }

@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Minus, Plus } from 'lucide-react';
+import { Check, Copy, Minus, Plus, X } from 'lucide-react';
 import * as Checkbox from '@radix-ui/react-checkbox';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Chip } from '@/components/ui/primitives';
-import { formatAmount } from '@/lib/quantity';
+import type { ScaledBy } from '@/lib/cookSession';
+import { formatAmount, formatServings, servingsForAmount } from '@/lib/quantity';
+import { formatDecimal, isConvertible, metricBase, roundMetric, type UnitSystem } from '@/lib/units';
 import { cn } from '@/lib/utils';
 import type { Ingredient } from '@/lib/types';
+import { useUnitStore } from '@/stores/units';
 
 interface Props {
   ingredients: Ingredient[];
@@ -14,6 +18,10 @@ interface Props {
   servingUnit?: string | null;
   factor: number;
   onServingsChange: (value: number) => void;
+  /** "I have 300 g of …" (U4.3); omit onScaleTo to hide the feature. */
+  scaledBy?: ScaledBy | null;
+  onScaleTo?: (servings: number, scaledBy: ScaledBy) => void;
+  onResetServings?: () => void;
   checked: Set<number>;
   onToggle: (id: number) => void;
   compact?: boolean;
@@ -26,6 +34,16 @@ const MULTIPLIERS = [
 ];
 
 /**
+ * The unit the "I have" box asks in: grams/millilitres when metric display converts this ingredient,
+ * otherwise the ingredient's own unit. `per` is how many of those make one of the original unit.
+ */
+function inputUnit(ingredient: Ingredient, system: UnitSystem): { unit: string | null; per: number } {
+  const base = metricBase(ingredient.canonicalUnit);
+  if (system === 'metric' && base?.approximate) return { unit: base.unit, per: base.per };
+  return { unit: ingredient.unit, per: 1 };
+}
+
+/**
  * Shopping context: amounts first, grouped by section, tickable.
  * Optional items are separated out so a shopping trip is not padded with maybes.
  */
@@ -36,11 +54,17 @@ export function IngredientPanel({
   servingUnit,
   factor,
   onServingsChange,
+  scaledBy,
+  onScaleTo,
+  onResetServings,
   checked,
   onToggle,
   compact = false,
 }: Props) {
   const [copied, setCopied] = useState(false);
+  const [anchorFor, setAnchorFor] = useState<number | null>(null);
+  const system = useUnitStore((state) => state.system);
+  const setSystem = useUnitStore((state) => state.setSystem);
 
   const sections = useMemo(() => {
     const grouped = new Map<string, Ingredient[]>();
@@ -52,14 +76,32 @@ export function IngredientPanel({
     return [...grouped.entries()];
   }, [ingredients]);
 
+  const hasConvertible = useMemo(
+    () => ingredients.some((ingredient) => isConvertible(ingredient.canonicalUnit)),
+    [ingredients],
+  );
+  const canScale = Boolean(onScaleTo) && baseServings !== null && baseServings > 0;
+  const anchor = scaledBy ? ingredients.find((ingredient) => ingredient.id === scaledBy.ingredientId) : undefined;
+
   async function copyAll() {
     const lines = ingredients.map((ingredient) => {
-      const amount = formatAmount(ingredient, factor);
+      const amount = formatAmount(ingredient, factor, system);
       return [amount, ingredient.name, ingredient.note ? `(${ingredient.note})` : ''].filter(Boolean).join(' ').trim();
     });
     await navigator.clipboard.writeText(lines.join('\n'));
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1500);
+  }
+
+  function applyHave(ingredient: Ingredient, have: number) {
+    if (!onScaleTo || !baseServings || !ingredient.quantityMin) return;
+    const { unit, per } = inputUnit(ingredient, system);
+    onScaleTo(servingsForAmount(baseServings, ingredient.quantityMin * per, have), {
+      ingredientId: ingredient.id,
+      amount: have,
+      unit,
+    });
+    setAnchorFor(null);
   }
 
   return (
@@ -73,12 +115,36 @@ export function IngredientPanel({
         >
           Ingredients
         </h2>
-        {!compact && (
-          <Button variant="ghost" size="sm" onClick={copyAll} title="Copy the scaled list">
-            {copied ? <Check /> : <Copy />}
-            {copied ? 'Copied' : 'Copy'}
-          </Button>
-        )}
+        <div className="flex items-center gap-1">
+          {hasConvertible && (
+            <div
+              role="group"
+              aria-label="Units"
+              className="flex rounded-[var(--radius-control)] border border-border p-0.5 text-xs"
+            >
+              {(['original', 'metric'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={system === option}
+                  onClick={() => setSystem(option)}
+                  className={cn(
+                    'rounded-[calc(var(--radius-control)-2px)] px-2 py-0.5 font-medium capitalize transition-colors',
+                    system === option ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted',
+                  )}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+          )}
+          {!compact && (
+            <Button variant="ghost" size="sm" onClick={copyAll} title="Copy the scaled list">
+              {copied ? <Check /> : <Copy />}
+              {copied ? 'Copied' : 'Copy'}
+            </Button>
+          )}
+        </div>
       </header>
 
       {baseServings !== null && baseServings > 0 && (
@@ -88,20 +154,20 @@ export function IngredientPanel({
               variant="ghost"
               size="icon"
               aria-label="Fewer servings"
-              disabled={servings <= 1}
+              disabled={servings - 1 < 1}
               onClick={() => onServingsChange(servings - 1)}
             >
               <Minus />
             </Button>
             <span className="flex-1 text-center text-sm font-medium">
-              Serves {servings}
+              Serves {formatServings(servings)}
               {servingUnit && servingUnit !== 'servings' ? ` ${servingUnit}` : ''}
             </span>
             <Button
               variant="ghost"
               size="icon"
               aria-label="More servings"
-              disabled={servings >= 99}
+              disabled={servings + 1 > 99}
               onClick={() => onServingsChange(servings + 1)}
             >
               <Plus />
@@ -126,6 +192,24 @@ export function IngredientPanel({
               );
             })}
           </div>
+
+          {scaledBy && anchor && (
+            <div className="flex items-center gap-2 rounded-[var(--radius-control)] bg-accent px-2 py-1 text-xs text-accent-foreground">
+              <span className="min-w-0 flex-1">
+                Scaled to{' '}
+                <span className="font-semibold tabular-nums" translate="no">
+                  {formatDecimal(scaledBy.amount)}
+                  {scaledBy.unit ? ` ${scaledBy.unit}` : ''}
+                </span>{' '}
+                {anchor.name} · ×{formatDecimal(factor)}
+              </span>
+              {onResetServings && (
+                <button type="button" className="font-medium underline" onClick={onResetServings}>
+                  Reset
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -143,8 +227,17 @@ export function IngredientPanel({
                   key={ingredient.id}
                   ingredient={ingredient}
                   factor={factor}
+                  system={system}
                   checked={checked.has(ingredient.id)}
                   onToggle={() => onToggle(ingredient.id)}
+                  anchorOpen={anchorFor === ingredient.id}
+                  onAnchor={
+                    canScale && ingredient.scalable && (ingredient.quantityMin ?? 0) > 0
+                      ? () => setAnchorFor((open) => (open === ingredient.id ? null : ingredient.id))
+                      : undefined
+                  }
+                  onHave={(have) => applyHave(ingredient, have)}
+                  onCloseAnchor={() => setAnchorFor(null)}
                 />
               ))}
             </ul>
@@ -158,15 +251,25 @@ export function IngredientPanel({
 function IngredientRow({
   ingredient,
   factor,
+  system,
   checked,
   onToggle,
+  anchorOpen,
+  onAnchor,
+  onHave,
+  onCloseAnchor,
 }: {
   ingredient: Ingredient;
   factor: number;
+  system: UnitSystem;
   checked: boolean;
   onToggle: () => void;
+  anchorOpen: boolean;
+  onAnchor?: () => void;
+  onHave: (have: number) => void;
+  onCloseAnchor: () => void;
 }) {
-  const amount = formatAmount(ingredient, factor);
+  const amount = formatAmount(ingredient, factor, system);
 
   return (
     <li>
@@ -187,7 +290,26 @@ function IngredientRow({
         </Checkbox.Root>
 
         <span className={cn('min-w-0 flex-1 text-sm leading-snug', checked && 'line-through')}>
-          {amount && <span className="font-semibold tabular-nums">{amount} </span>}
+          {amount &&
+            (onAnchor ? (
+              <button
+                type="button"
+                title="Scale the recipe to how much you have"
+                aria-label={`Scale by how much ${ingredient.name} you have (${amount})`}
+                aria-expanded={anchorOpen}
+                onClick={(event) => {
+                  // Inside the row's <label>: do not let the click tick the ingredient.
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onAnchor();
+                }}
+                className="font-semibold tabular-nums underline decoration-dotted underline-offset-4 hover:decoration-solid"
+              >
+                {amount}
+              </button>
+            ) : (
+              <span className="font-semibold tabular-nums">{amount}</span>
+            ))}{' '}
           <span>{ingredient.name}</span>
           {ingredient.note && <span className="text-muted-foreground">, {ingredient.note}</span>}
           {ingredient.optional && <Chip className="ml-2 align-middle text-[10px]">optional</Chip>}
@@ -196,6 +318,69 @@ function IngredientRow({
           )}
         </span>
       </label>
+      {anchorOpen && (
+        <HaveForm ingredient={ingredient} factor={factor} system={system} onApply={onHave} onClose={onCloseAnchor} />
+      )}
     </li>
+  );
+}
+
+/** Small inline form under the row: "I have [300] g 冷冻鱼柳". */
+function HaveForm({
+  ingredient,
+  factor,
+  system,
+  onApply,
+  onClose,
+}: {
+  ingredient: Ingredient;
+  factor: number;
+  system: UnitSystem;
+  onApply: (have: number) => void;
+  onClose: () => void;
+}) {
+  const { unit, per } = inputUnit(ingredient, system);
+  const current = (ingredient.quantityMin ?? 0) * factor * per;
+  const [value, setValue] = useState(() => formatDecimal(per === 1 ? current : roundMetric(current)));
+  const have = Number(value);
+  const valid = value.trim() !== '' && Number.isFinite(have) && have > 0;
+
+  return (
+    <form
+      className="mb-2 ml-8 flex flex-wrap items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-raised p-2 text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (valid) onApply(have);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <span className="text-muted-foreground">I have</span>
+      <Input
+        type="number"
+        inputMode="decimal"
+        min={0}
+        step="any"
+        autoFocus
+        aria-label={`Amount of ${ingredient.name} you have`}
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        className="h-8 w-24"
+      />
+      <span className="min-w-0 flex-1 truncate">
+        {unit ? `${unit} ` : ''}
+        {ingredient.name}
+      </span>
+      <Button type="submit" size="sm" variant="primary" disabled={!valid}>
+        Scale
+      </Button>
+      <Button type="button" size="icon" variant="ghost" aria-label="Cancel" onClick={onClose}>
+        <X />
+      </Button>
+    </form>
   );
 }

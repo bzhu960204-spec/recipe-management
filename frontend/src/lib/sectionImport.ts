@@ -5,6 +5,7 @@
  * so it can be unit tested; each parser throws a human-readable Error on bad input.
  */
 import type { Difficulty, RecipeUpsert, SourceType } from './types';
+import { parseVideoTime } from './youtube';
 
 export type ImportMode = 'import' | 'update';
 
@@ -158,7 +159,18 @@ export function parseSteps(parsed: unknown): StepPayload[] {
       section: optString(raw.section, `steps[${index}].section`),
       durationSeconds: optNumber(raw.durationSeconds, `steps[${index}].durationSeconds`),
       temperatureC: optNumber(raw.temperatureC, `steps[${index}].temperatureC`),
+      videoSeconds: optVideoTime(raw, index),
       uses,
     };
   });
+}
+
+/** `videoSeconds` as a number, or `videoTimestamp` as "2:15" / "1:02:03". */
+function optVideoTime(raw: Record<string, unknown>, index: number): number | null {
+  if (typeof raw.videoSeconds === 'number' && raw.videoSeconds >= 0) return Math.floor(raw.videoSeconds);
+  const value = raw.videoTimestamp ?? raw.videoSeconds;
+  if (value == null || value === '') return null;
+  const seconds = typeof value === 'string' ? parseVideoTime(value) : null;
+  if (seconds === null) throw new Error(`"steps[${index}].videoTimestamp" must look like "2:15" or "1:02:03".`);
+  return seconds;
 }

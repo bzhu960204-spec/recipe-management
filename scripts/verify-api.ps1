@@ -124,7 +124,7 @@ Test-Step 'preview parses messy JSON without writing' {
 }
 
 Test-Step 'preview warns about the unknown field' {
-    $warnings = $preview.items[0].warnings -join ' | '
+    $warnings = ($preview.items[0].warnings | ForEach-Object { $_.message }) -join ' | '
     if ($warnings -notmatch 'calories') { throw "expected a warning about 'calories', got: $warnings" }
 }
 
@@ -168,8 +168,8 @@ Test-Step 'total time is derived from prep + cook' {
 # --- commit -----------------------------------------------------------------
 $recipeId = $null
 Test-Step 'commit persists the previewed recipe' {
-    $created = Invoke-Api -Method POST -Path '/api/import/commit' -Body @{ recipes = @($preview.items[0].recipe) } -Token $adminToken
-    $script:recipeId = $created[0].id
+    $created = Invoke-Api -Method POST -Path '/api/import/commit' -Body @{ items = @(@{ recipe = $preview.items[0].recipe; action = 'CREATE' }) } -Token $adminToken
+    $script:recipeId = $created.created[0].id
     if (-not $script:recipeId) { throw 'no id returned' }
 }
 

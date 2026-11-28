@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { FileCode2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
@@ -15,8 +17,13 @@ One line per record. Note the fields and any separators, and add an example.
 `;
 
 export function TemplatesPage() {
+  useDocumentTitle('Templates');
   const templates = useTemplates();
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const location = useLocation();
+  // The import page's "View" link says which template to open.
+  const [selectedId, setSelectedId] = useState<number | null>(
+    () => (location.state as { templateId?: number } | null)?.templateId ?? null,
+  );
   const [creating, setCreating] = useState(false);
 
   const items = templates.data ?? [];

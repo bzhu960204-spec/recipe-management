@@ -9,6 +9,8 @@ const recipe: RecipeDetail = {
   id: 7,
   title: 'Fish fingers',
   favorite: false,
+  wantToCook: false,
+  cookCount: 0,
   totalMinutes: 30,
   difficulty: null,
   updatedAt: '',
@@ -61,6 +63,12 @@ const recipe: RecipeDetail = {
 
 vi.mock('@/features/recipes/queries', () => ({
   useRecipe: () => ({ data: recipe, isLoading: false, error: null }),
+  useToggleWantToCook: () => ({ mutate: vi.fn() }),
+}));
+
+const saveCookLog = vi.fn();
+vi.mock('@/features/cooklog/queries', () => ({
+  useSaveCookLog: () => ({ mutate: saveCookLog, isPending: false }),
 }));
 
 function renderCookMode() {
@@ -113,6 +121,24 @@ describe('Cook Mode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to recipe' }));
     expect(screen.getByText('Recipe page')).toBeTruthy();
     expect(localStorage.getItem('kl.cook.7')).toBeNull();
+  });
+
+  it('"Log a cook" on the wrap-up opens the log prefilled with servings and time taken', () => {
+    renderCookMode();
+    fireEvent.click(screen.getByRole('button', { name: /Done, next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Done, next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Finish/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log a cook' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Log a cook' });
+    expect((dialog.querySelector('input[type="number"]') as HTMLInputElement).value).toBe('2');
+    expect((dialog.querySelector('textarea') as HTMLTextAreaElement).value).toMatch(/^Took \d+ min/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(saveCookLog).toHaveBeenCalledWith(
+      expect.objectContaining({ input: expect.objectContaining({ servings: 2 }) }),
+      expect.anything(),
+    );
   });
 
   it("a step timer counts down and raises the time's-up banner", () => {

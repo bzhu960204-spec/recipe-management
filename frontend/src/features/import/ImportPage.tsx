@@ -1,23 +1,32 @@
-import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, FileJson, Pencil, Upload } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/input';
-import { Card, Chip } from '@/components/ui/primitives';
+import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';
+import { commitSummary, toCommitItems, type ImportChoice } from '@/lib/importPlan';
 import type { ImportPreview, RecipeUpsert } from '@/lib/types';
-import { RecipeForm } from '../recipes/RecipeForm';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useImportCommit, useImportPreview, useImportPreviewFile } from '../recipes/queries';
+import { PasteCard } from './PasteCard';
+import { PreviewList, type EditingState } from './PreviewList';
+import { PromptCard } from './PromptCard';
+
+/** The templates page hands over an example JSON; the list page's drop dialog hands over a finished preview. */
+interface ImportRouteState {
+  json?: string;
+  preview?: ImportPreview;
+}
 
 export function ImportPage() {
+  useDocumentTitle('Import');
   const navigate = useNavigate();
   const location = useLocation();
-  const fileInput = useRef<HTMLInputElement>(null);
+  const routeState = location.state as ImportRouteState | null;
 
-  // The templates page hands its example over through router state.
-  const [text, setText] = useState(() => (location.state as { json?: string } | null)?.json ?? '');
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [text, setText] = useState(() => routeState?.json ?? '');
+  const [preview, setPreview] = useState<ImportPreview | null>(() => routeState?.preview ?? null);
+  const [choices, setChoices] = useState<Map<number, ImportChoice>>(() => new Map());
+  const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
+  const [editing, setEditing] = useState<EditingState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const previewJson = useImportPreview();
@@ -31,7 +40,9 @@ export function ImportPage() {
 
   function showPreview(next: ImportPreview) {
     setPreview(next);
-    setEditingIndex(null);
+    setChoices(new Map());
+    setExpanded(new Set());
+    setEditing(null);
   }
 
   /** Corrections happen here, before anything is written: preview → fix → commit. */
@@ -44,159 +55,66 @@ export function ImportPage() {
             items: current.items.map((item) => (item.index === index ? { ...item, recipe, warnings: [] } : item)),
           },
     );
-    setEditingIndex(null);
+    setEditing(null);
   }
 
-  function runPreview() {
-    setError(null);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      setError('That is not valid JSON. Check for a trailing comma or a missing bracket.');
-      return;
-    }
-    previewJson.mutate(parsed, { onSuccess: showPreview, onError: handleError });
-  }
-
-  function runFilePreview(file: File) {
-    setError(null);
-    previewFile.mutate(file, { onSuccess: showPreview, onError: handleError });
+  function toggleExpanded(index: number) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
+      return next;
+    });
   }
 
   function runCommit() {
     if (!preview) return;
-    commit.mutate(
-      preview.items.map((item) => item.recipe),
-      {
-        onSuccess: (created) => navigate(created.length === 1 ? `/recipes/${created[0].id}` : '/recipes'),
-        onError: handleError,
+    commit.mutate(toCommitItems(preview.items, choices), {
+      onSuccess: (result) => {
+        toast.success(commitSummary(result));
+        const ids = [...result.created, ...result.replaced].map((recipe) => recipe.id);
+        if (ids.length === 1) navigate(`/recipes/${ids[0]}`);
+        else if (ids.length > 1) navigate(`/recipes?new=${ids.join(',')}`);
       },
-    );
+      onError: (cause) => toast.error(cause instanceof ApiError ? cause.message : 'Import failed.'),
+    });
   }
-
-  const warningCount = preview?.items.reduce((total, item) => total + item.warnings.length, 0) ?? 0;
 
   return (
     <div className="h-full overflow-y-auto scrollbar-thin">
       <div className="mx-auto max-w-3xl px-5 py-8">
         <h1 className="text-2xl font-bold">Import recipes</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Paste the JSON your model produced, or upload a .json file. Nothing is saved until you review the preview
-          below. Need the prompt that produces it?{' '}
-          <Link to="/templates" className="underline underline-offset-2 hover:text-foreground">
-            Grab a template
-          </Link>
-          .
+          Copy the prompt, run it with a transcript in your LLM, then paste the answer back here. Nothing is saved until
+          you review the preview.
         </p>
 
-        <Card className="mt-6 p-4">
-          <Textarea
-            rows={10}
-            className="font-mono text-xs"
-            placeholder='{ "title": "Shoyu Chicken", "ingredients": ["1 cup soy sauce"], "steps": ["Combine everything."] }'
-            value={text}
-            onChange={(event) => setText(event.target.value)}
+        <div className="mt-6 space-y-4">
+          <PromptCard />
+          <PasteCard
+            text={text}
+            onTextChange={setText}
+            busy={previewJson.isPending || previewFile.isPending}
+            error={error}
+            onError={setError}
+            onPreview={(payload) => previewJson.mutate(payload, { onSuccess: showPreview, onError: handleError })}
+            onFile={(file) => previewFile.mutate(file, { onSuccess: showPreview, onError: handleError })}
           />
-
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button variant="primary" onClick={runPreview} disabled={!text.trim() || previewJson.isPending}>
-              <FileJson />
-              {previewJson.isPending ? 'Checking…' : 'Preview'}
-            </Button>
-
-            <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={previewFile.isPending}>
-              <Upload />
-              Upload .json
-            </Button>
-            <input
-              ref={fileInput}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) runFilePreview(file);
-                event.target.value = '';
-              }}
-            />
-          </div>
-
-          {error && <p className="mt-3 text-sm text-destructive">{error}</p>}
-        </Card>
+        </div>
 
         {preview && (
-          <section className="mt-6">
-            <header className="mb-3 flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold">
-                {preview.recipeCount} {preview.recipeCount === 1 ? 'recipe' : 'recipes'} ready
-              </h2>
-              {warningCount > 0 && (
-                <Chip>
-                  <AlertTriangle />
-                  {warningCount} {warningCount === 1 ? 'warning' : 'warnings'}
-                </Chip>
-              )}
-              <Button
-                variant="primary"
-                className="ml-auto"
-                onClick={runCommit}
-                disabled={commit.isPending || editingIndex !== null}
-              >
-                {commit.isPending ? 'Saving…' : 'Save to library'}
-              </Button>
-            </header>
-
-            <ul className="space-y-3">
-              {preview.items.map((item) => (
-                <Card key={item.index} className="p-4">
-                  {editingIndex === item.index ? (
-                    <RecipeForm
-                      initial={item.recipe}
-                      submitLabel="Apply changes"
-                      onSubmit={(recipe) => applyEdit(item.index, recipe)}
-                      onCancel={() => setEditingIndex(null)}
-                    />
-                  ) : (
-                    <>
-                      <div className="flex flex-wrap items-baseline gap-2">
-                        <h3 className="font-semibold">{item.recipe.title}</h3>
-                        <span className="text-xs text-muted-foreground">
-                          {item.recipe.ingredients?.length ?? 0} ingredients · {item.recipe.steps?.length ?? 0} steps
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="ml-auto"
-                          onClick={() => setEditingIndex(item.index)}
-                        >
-                          <Pencil />
-                          Fix
-                        </Button>
-                      </div>
-
-                      {item.recipe.category && (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          <Chip>{item.recipe.category}</Chip>
-                        </div>
-                      )}
-
-                      {item.warnings.length > 0 && (
-                        <ul className="mt-3 space-y-1 border-t border-border pt-3">
-                          {item.warnings.map((warning) => (
-                            <li key={warning} className="flex items-start gap-2 text-xs text-muted-foreground">
-                              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                              {warning}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
-                  )}
-                </Card>
-              ))}
-            </ul>
-          </section>
+          <PreviewList
+            preview={preview}
+            choices={choices}
+            onChoices={setChoices}
+            expanded={expanded}
+            onToggleExpanded={toggleExpanded}
+            editing={editing}
+            onEditing={setEditing}
+            onApply={applyEdit}
+            saving={commit.isPending}
+            onSave={runCommit}
+          />
         )}
       </div>
     </div>

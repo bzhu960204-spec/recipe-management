@@ -83,6 +83,7 @@
     {
       "section": "准备",
       "title": "解冻",
+      "videoTimestamp": "0:35",
       "text": "冷冻鱼柳放水里解冻，加一点点盐帮助它更快化开。",
       "uses": ["fish", "thaw-salt"]
     },
@@ -95,6 +96,7 @@
     {
       "section": "准备",
       "title": "腌制",
+      "videoTimestamp": "1:48",
       "text": "加孜然粉、香菜籽粉、辣椒碎、一点点蒜粉和盐，搅拌均匀，腌一小会儿，或者放冰箱里过夜。",
       "durationSeconds": 900,
       "uses": ["fish", "cumin", "coriander", "chili", "garlic-powder", "salt"]
@@ -102,6 +104,7 @@
     {
       "section": "脆浆",
       "title": "调浆",
+      "videoTimestamp": "3:05",
       "text": "取两大勺白醋和两大勺干粉，用筷子随便搅拌一下。醋一碰到小苏打和泡打粉就开始反应，会产生很多小泡泡，先搅成面浆的状态。",
       "uses": ["vinegar", "crisp-flour"]
     },
@@ -114,6 +117,7 @@
     {
       "section": "炸制",
       "title": "下锅",
+      "videoTimestamp": "5:20",
       "text": "油烧到大概190摄氏度，分两锅下入鱼柳，一次不要放太多。",
       "temperature": {
         "value": 190,

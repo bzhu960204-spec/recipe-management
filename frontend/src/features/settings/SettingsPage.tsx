@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Card } from '@/components/ui/primitives';
 import { UsersSection } from '@/features/admin/UsersSection';
 import { BackupSection } from '@/features/admin/BackupSection';
@@ -12,6 +13,7 @@ import { useAuthStore } from '@/stores/auth';
 import { THEMES, useThemeStore } from '@/stores/theme';
 
 export function SettingsPage() {
+  useDocumentTitle('Settings');
   const { user, logout } = useAuthStore();
   const { themeId, mode, setTheme, setMode } = useThemeStore();
 
@@ -85,15 +87,13 @@ export function SettingsPage() {
         <Card className="p-5">
           <h2 className="mb-4 text-lg font-semibold">Change password</h2>
           <form onSubmit={changePassword} className="space-y-3">
-            <Input
-              type="password"
+            <PasswordInput
               autoComplete="current-password"
               placeholder="Current password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
             />
-            <Input
-              type="password"
+            <PasswordInput
               autoComplete="new-password"
               placeholder="New password (at least 8 characters)"
               value={newPassword}

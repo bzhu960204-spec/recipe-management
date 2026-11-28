@@ -1,6 +1,6 @@
 # 设计：导入工作流提速
 
-[← 返回索引](../README.md) · 对应条目：[U1.1、U1.2、U1.3](../02-usability.md#21-获取从视频到-json)、[U2.2、U2.4、U2.5、U2.6](../02-usability.md#22-导入与修正) · 状态：**已确认（2026-11-28），待实施**（决策见第 8 节）
+[← 返回索引](../README.md) · 对应条目：[U1.1、U1.2、U1.3](../02-usability.md#21-获取从视频到-json)、[U2.2、U2.4、U2.5、U2.6](../02-usability.md#22-导入与修正) · 状态：**已实施（2026-11-28）**（决策见第 8 节，实施记录见第 9 节）
 
 ## 1. 目标
 
@@ -157,11 +157,11 @@ frontend/src/features/recipes/ImportConfirmDialog.tsx
 
 ## 7. 验收标准
 
-- [ ] 在 Import 页不跳转页面就能复制提示词。
-- [ ] 把 LLM 带代码块和说明文字的原样输出粘贴进来，自动出现预览。
-- [ ] 重新导入同一个视频的菜谱，会提示可能重复，默认跳过；选择覆盖后，个人笔记、收藏和封面都保留。
-- [ ] 点击警告能直接跳到对应的字段。
-- [ ] 可以只导入其中一部分；导入后能看到 Toast 和"新"标记。
+- [x] 在 Import 页不跳转页面就能复制提示词。
+- [x] 把 LLM 带代码块和说明文字的原样输出粘贴进来，自动出现预览。
+- [x] 重新导入同一个视频的菜谱，会提示可能重复，默认跳过；选择覆盖后，个人笔记、收藏和封面都保留。
+- [x] 点击警告能直接跳到对应的字段。
+- [x] 可以只导入其中一部分；导入后能看到 Toast 和"新"标记。
 
 ## 8. 决策记录
 
@@ -169,3 +169,26 @@ frontend/src/features/recipes/ImportConfirmDialog.tsx
 |---|---|---|
 | I1 | 判断重复的依据：只看来源链接，还是来源链接或标题任意一个相同都算 | 两者任意一个相同都算，但标示匹配依据，最终由用户选择动作 |
 | I2 | "覆盖"时保留哪些个人数据 | 保留个人笔记、收藏、上传的封面和做菜记录；tips、配料、步骤等其他内容全部用导入内容覆盖 |
+
+## 9. 实施记录（2026-11-28）
+
+### 验证
+
+- **后端**：`mvn test` 共 46 个用例全部通过。新增 `ImportDuplicateFinderTest`（YouTube 各种链接形式、普通链接规范化、标题大小写、来源匹配排在前面）；`ImportServiceTest` 新增"有条目被跳过时 path 仍然正确"；`RecipeServiceIntegrationTest` 新增"REPLACE 保留笔记、收藏、封面，SKIP 不写入"，原来的原子性测试改用新接口。
+- **前端**：`npm test` 共 79 个用例全部通过。新增 `jsonClean.test.ts`、`importPlan.test.ts`（路径到 tab 的映射、默认动作、提交内容、预览模型）和 `RecipeForm.test.tsx`（组件测试：定位到正确的 tab 和行，配料按分区重排后仍能找对）。`tsc -b`、`npm run lint`、`npm run format:check` 均无问题。
+- **端到端**：用临时数据库启动后端和前端，验证了：粘贴带代码块和说明文字的 LLM 输出后自动预览；`youtu.be` 与 `watch?v=` 链接识别为同一来源；点击警告跳到 Ingredients tab 的对应输入框并高亮；展开只读预览；选择覆盖后保存，Toast 为"Imported 1, replaced 1"，跳转到 `/recipes?new=2,1` 并显示"New"标记；覆盖后个人笔记仍在；列表页拖入文件，对话框默认跳过重复项，"Review on import page"把预览带到 Import 页；缺少 `targetId` 的 REPLACE 返回 400。
+
+### 与设计不同或需要补充的地方
+
+| 条目 | 实际做法 |
+|---|---|
+| 3.3 重复检测的位置 | 放在单独的 `ImportDuplicateFinder`，不在 `ImportService` 里。这样 `ImportService` 仍然不访问数据库，原有单元测试不用改；控制器先调 `preview` 再调 `annotate`。用一个只取 `(id, title, sourceUrl)` 的 JPQL 投影读出该用户的所有菜谱。 |
+| 3.3 多个匹配 | 来源匹配排在标题匹配之前。下拉框里每个匹配都有一个"Replace …"选项。勾选一条可能重复的菜谱（或点"全选"）时，默认动作是覆盖第一个匹配，而不是另存为新。 |
+| 3.3 SKIP | SKIP 条目不需要带 `recipe`，前端也不发送，这样被跳过的条目即使数据不合法也不会让整批校验失败。`recipe` 为空的 CREATE/REPLACE、没有 `targetId` 的 REPLACE 都返回 400。提交接口的状态码从 201 改为 200，因为覆盖和跳过都不是"新建"。 |
+| 3.4 `focus` 属性 | `RecipeForm` 的 `focus` 直接接收警告的 path 字符串，不用 `{ tab, row, field }`。tab 由 `lib/fieldPath.ts` 的 `tabForPath` 推出；定位时按"字段 → 行 → 列表"的顺序（`pathCandidates`）找最近的 `data-path`。配料行的下标是它在整道菜里的位置，不是在分区里的位置。 |
+| 3.4 警告文字 | 文字里的"Ingredient N / Step N"仍是原始 JSON 里的序号，`path` 用的是解析后的下标，两者在有条目被跳过时可能不一致。 |
+| 3.2 粘贴 | 只有当粘贴会替换整个文本框（文本框为空或全选）时才自动清理并预览；在已有内容中间粘贴仍是普通粘贴。手动点 Preview 也会做同样的清理。 |
+| 3.5 只读预览 | 用 `lib/importPlan.ts` 的 `toPreviewRecipe` 把未保存的菜谱转成详情页的数据形状（按位置编 id，步骤关联先按 ref、再按名称解析，与后端一致），再交给 `IngredientPanel` 和 `StepCard`。预览里的 `canonicalUnit` 为空，所以不显示单位换算。 |
+| 3.6 "新"标记 | 列表页任何筛选、搜索、排序的变化都会去掉 `new` 参数；从列表打开某道菜时参数保留。拖拽导入对话框保存后也会跳到 `/recipes?new=…`。 |
+| 3.1 "查看"链接 | 通过路由 state 把模板 id 传给 Templates 页，打开时直接选中该模板。 |
+| 界面语言 | 和应用其他部分一致，界面文字用英文（例如 Toast 为"Imported 3, replaced 1, skipped 1"）。 |

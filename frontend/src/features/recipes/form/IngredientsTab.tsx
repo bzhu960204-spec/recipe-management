@@ -283,6 +283,7 @@ export function IngredientsTab({
                         <SortableIngredientRow
                           key={ingredient.uid}
                           ingredient={ingredient}
+                          path={`ingredients[${draft.ingredients.indexOf(ingredient)}]`}
                           onPatch={(changes) => patchIngredient(ingredient.uid, changes)}
                           onInsert={() => insertIngredientAfter(group.key, index)}
                           onRemove={() => removeIngredient(ingredient.uid)}

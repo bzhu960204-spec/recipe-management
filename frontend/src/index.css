@@ -63,6 +63,12 @@
     letter-spacing: var(--kl-display-tracking, -0.02em);
   }
 
+  /* PasswordInput has its own show/hide toggle; Edge's reveal button would duplicate it (and comes and goes). */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   /* Keeps Cook Mode readable at arm's length; --cook-font-scale is the Cook Mode text-size setting. */
   .cook-mode-text {
     font-size: calc(clamp(1.125rem, 1.6vw + 0.75rem, 1.5rem) * var(--cook-font-scale, 1));
@@ -74,5 +80,21 @@
   .scrollbar-thin {
     scrollbar-width: thin;
     scrollbar-color: var(--kl-border) transparent;
+  }
+
+  /* Briefly marks the field an import warning jumped to. */
+  .kl-flash {
+    border-radius: var(--radius-control);
+    animation: kl-flash 2s ease-out;
+  }
+}
+
+@keyframes kl-flash {
+  0%,
+  60% {
+    box-shadow: 0 0 0 3px var(--kl-ring);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
   }
 }

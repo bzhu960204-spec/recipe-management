@@ -23,7 +23,9 @@ import {
   isStale,
   moveBy,
   pauseTimer,
+  resetServings,
   resumeTimer,
+  scaleToIngredient,
   setServings,
   startTimer,
   toggleIngredient,
@@ -31,8 +33,11 @@ import {
   type CookTimer,
 } from '@/lib/cookSession';
 import { confirmAction } from '@/lib/confirm';
-import { formatAmount, scaleFactor } from '@/lib/quantity';
+import { formatAmount, formatMinutes, scaleFactor } from '@/lib/quantity';
 import type { Step } from '@/lib/types';
+import { youTubeVideoId, youTubeWatchUrl } from '@/lib/youtube';
+import { useUnitSystem } from '@/stores/units';
+import { CookLogDialog } from '@/features/cooklog/CookLogDialog';
 import { IngredientPanel } from '@/features/recipes/IngredientPanel';
 import { useRecipe } from '@/features/recipes/queries';
 import { useWakeLock } from '@/features/recipes/useWakeLock';
@@ -76,6 +81,8 @@ export function CookModePage() {
     return FONT_SCALES.some((scale) => scale.value === stored) ? stored : 1;
   });
   const [finished, setFinished] = useState(false);
+  // The "Log a cook" dialog opened from the wrap-up, with how long the cook took.
+  const [logging, setLogging] = useState<{ minutes: number } | null>(null);
   const [resumePrompt, setResumePrompt] = useState<boolean | null>(null);
   const [notifyPermission, setNotifyPermission] = useState(() =>
     notificationsSupported() ? Notification.permission : 'denied',
@@ -91,6 +98,8 @@ export function CookModePage() {
   const factor = scaleFactor(baseServings, servings);
   const index = session && recipe ? currentIndex(session, recipe) : 0;
   const current = steps[index];
+  const units = useUnitSystem();
+  const videoId = youTubeVideoId(recipe?.sourceUrl);
 
   // Decide once per visit whether to ask "continue or start over?", then make sure a session exists.
   useEffect(() => {
@@ -235,12 +244,12 @@ export function CookModePage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  function finish(target: 'note' | 'recipe') {
+  function finish() {
     if (session && hasRunningTimer(session)) {
       toast('Timers were still running; they have been stopped.');
     }
     clear();
-    navigate(target === 'note' ? `/recipes/${recipeId}?focus=notes` : `/recipes/${recipeId}`);
+    navigate(`/recipes/${recipeId}`);
   }
 
   if (isLoading) {
@@ -366,6 +375,11 @@ export function CookModePage() {
           onSelect={(stepId) => update((s, at) => goToStep(s, stepId, at))}
           onToggleDone={(stepId) => update((s, at) => toggleStepDone(s, stepId, at))}
           onTimer={stepTimer}
+          onVideo={
+            videoId
+              ? (seconds) => window.open(youTubeWatchUrl(videoId, seconds), '_blank', 'noopener,noreferrer')
+              : undefined
+          }
           onPrevious={() => move(-1)}
           onNext={() => move(1)}
         />
@@ -378,7 +392,7 @@ export function CookModePage() {
                 {currentUses.map((ingredient) => (
                   <li key={ingredient.id}>
                     <span className="font-semibold tabular-nums" translate="no">
-                      {formatAmount(ingredient, factor)}
+                      {formatAmount(ingredient, factor, units)}
                     </span>{' '}
                     {ingredient.name}
                   </li>
@@ -394,6 +408,9 @@ export function CookModePage() {
             servingUnit={recipe.servingUnit}
             factor={factor}
             onServingsChange={(value) => update((s, at) => setServings(s, value, at))}
+            scaledBy={session?.scaledBy}
+            onScaleTo={(value, scaledBy) => update((s, at) => scaleToIngredient(s, value, scaledBy, at))}
+            onResetServings={() => update((s, at) => resetServings(s, at))}
             checked={new Set(session?.checkedIngredientIds ?? [])}
             onToggle={(ingredientId) => update((s, at) => toggleIngredient(s, ingredientId, at))}
           />
@@ -411,8 +428,16 @@ export function CookModePage() {
         <CompletionSheet
           title={recipe.title}
           startedAt={session.startedAt}
-          onWriteNote={() => finish('note')}
-          onBack={() => finish('recipe')}
+          onLogCook={(minutes) => setLogging({ minutes })}
+          onBack={finish}
+        />
+      )}
+      {logging && (
+        <CookLogDialog
+          recipeId={recipe.id}
+          defaults={{ servings: baseServings ? servings : null, notes: `Took ${formatMinutes(logging.minutes)}.` }}
+          onClose={() => setLogging(null)}
+          onSaved={finish}
         />
       )}
     </div>

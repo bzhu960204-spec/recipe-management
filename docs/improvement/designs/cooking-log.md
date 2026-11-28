@@ -1,6 +1,6 @@
 # 设计：做菜记录与"想做"清单
 
-[← 返回索引](../README.md) · 对应条目：[U7.1、U7.2、U7.3](../02-usability.md#27-记录与回顾)，以及 [U6.6](./cook-mode-v2.md#46-完成收尾u66) 的"记一笔"入口 · 状态：**已确认（2026-11-28），待实施**（决策见第 8 节）
+[← 返回索引](../README.md) · 对应条目：[U7.1、U7.2、U7.3](../02-usability.md#27-记录与回顾)，以及 [U6.6](./cook-mode-v2.md#46-完成收尾u66) 的"记一笔"入口 · 状态：**已实施（2026-11-28）**（决策见第 8 节，实施记录见第 9 节）
 
 ## 1. 目标
 
@@ -99,11 +99,11 @@ ALTER TABLE recipes ADD COLUMN want_to_cook BOOLEAN NOT NULL DEFAULT FALSE;
 
 ## 7. 验收标准
 
-- [ ] 在详情页和 Cook Mode 收尾页都可以"记一笔"，并且可以附带照片。
-- [ ] 详情页显示做过几次、上次是哪天、上次的评分。
-- [ ] 可以标记"想做"，在列表中可以筛选出来；记一笔之后自动取消标记。
-- [ ] 列表可以按最近做过和做得最多排序，也可以筛选没做过的菜。
-- [ ] 删除一条带照片的记录后，照片文件也被删除。
+- [x] 在详情页和 Cook Mode 收尾页都可以"记一笔"，并且可以附带照片。
+- [x] 详情页显示做过几次、上次是哪天、上次的评分。
+- [x] 可以标记"想做"，在列表中可以筛选出来；记一笔之后自动取消标记。
+- [x] 列表可以按最近做过和做得最多排序，也可以筛选没做过的菜。
+- [x] 删除一条带照片的记录后，照片文件也被删除。
 
 ## 8. 决策记录
 
@@ -112,3 +112,26 @@ ALTER TABLE recipes ADD COLUMN want_to_cook BOOLEAN NOT NULL DEFAULT FALSE;
 | L1 | 新增做菜记录后，是否自动取消"想做"标记 | 自动取消，并提供撤销 |
 | L2 | 评分是否必填 | 不必填 |
 | L3 | "My notes"和做菜记录分开，还是合并成一个 | 分开：My notes 是长期心得，记录对应某一次做菜 |
+
+## 9. 实施记录（2026-11-28）
+
+### 验证
+
+- **后端**：`mvn test` 共 50 个用例全部通过。新增 `CookLogServiceIntegrationTest`：其他用户的菜谱和记录一律 404；记一笔后自动取消"想做"并在响应中告知，摘要的 `cookCount`、`lastCookedOn` 正确；按最近做过、做得最多排序时没做过的排在最后，"想做"和"没做过"筛选正确；删除记录、删除菜谱后照片文件在提交后被删除。
+- **前端**：`npm test` 共 86 个用例全部通过。新增 `cookLog.test.ts`（日期不能晚于今天、评分 1–5、份量为正数、本地日期不受 UTC 影响）；`CookModePage.test.tsx` 新增"收尾页记一笔会预填份量和用时"。`tsc -b`、`npm run lint`、`npm run format:check` 均无问题。
+- **端到端**：用临时数据库启动前后端，验证了：未来日期和 6 星返回 400；上传照片后删除记录，文件随之删除；按做得最多排序、"想做"和"没做过"筛选、`/api/cooks`；详情页记一笔后标题下方显示"Cooked once · last Nov 28 ★★★★☆"，弹出"已从想做清单移除"并可撤销；Cook Mode 收尾页记一笔预填了份量和"Took 1 min."，保存后回到详情页；编辑记录并附加照片后列表显示缩略图。
+
+### 与设计不同或需要补充的地方
+
+| 条目 | 实际做法 |
+|---|---|
+| 迁移 | 版本号为 `V13__cook_logs.sql`。`rating` 用 `INT` 而不是 `SMALLINT`：Hibernate 启动时做 schema 校验，`Integer` 字段要求 INTEGER 列。 |
+| §3 按 `@Formula` 排序 | 设计中标记的风险已排除：Spring Data 直接按 `cookCount`、`lastCookedOn` 排序可行，集成测试覆盖。这两种排序（以及标题、时间等非默认排序）都追加 `updatedAt desc` 作为次序，避免大量并列值（没做过的都是 0）导致分页不稳定。 |
+| §3 新增记录的响应 | `POST /cooks` 返回 `{ log, removedFromWantToCook }`。前端在为 true 时弹出"Removed from Want to cook"Toast，"Undo"调用 `PUT /want-to-cook` 恢复。 |
+| §3 照片 | 另加了 `DELETE /api/recipes/{id}/cooks/{logId}/image`，编辑对话框里"Remove photo"会用到。对话框先保存记录，再上传照片；照片上传失败不会让整个保存失败（否则重试会多记一条），只额外提示"记录已保存，照片没有"。 |
+| §3 `GET /api/cooks` | `from`、`to` 都可以省略：`to` 默认今天，`from` 默认往前 100 年。返回的每条记录带 `recipeTitle`。 |
+| §2 删除菜谱 | 数据库通过 `ON DELETE CASCADE` 删除记录行；`RecipeService.delete` 在删除前先查出这些记录的照片 key，提交后再删除文件。 |
+| §4.1 详情页 | 标题下方的评分取最近一条记录的评分。"记一笔"的份量默认值只在菜谱设置了基础份量时预填，否则留空（不预填一个没有意义的 1）。 |
+| §4.2 Cook Mode | 收尾页的"Write a note"改为"Log a cook"，在 Cook Mode 内直接打开记一笔对话框；取消则回到收尾页，保存后结束会话并回到详情页。原来跳转到详情页并聚焦笔记框的 `?focus=notes` 已移除。 |
+| §4.3 列表 | 筛选项为"Want to cook"和"Never cooked"，排序项为"Recently cooked"和"Most cooked"。列表行显示"Cooked 3 times"，想做的菜在标题旁显示书签图标。 |
+| 界面语言 | 与应用其他部分一致，界面文字用英文。 |

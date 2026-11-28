@@ -14,6 +14,7 @@ public record StepResponse(
         String instruction,
         Integer durationSeconds,
         BigDecimal temperatureC,
+        Integer videoSeconds,
         String imageUrl,
         String imageKey,
         List<Long> usedIngredientIds) {
@@ -27,6 +28,7 @@ public record StepResponse(
                 step.getInstruction(),
                 step.getDurationSeconds(),
                 step.getTemperatureC(),
+                step.getVideoSeconds(),
                 step.getImageUrl(),
                 step.getImageKey(),
                 step.getUsedIngredients().stream().map(RecipeIngredient::getId).toList());

@@ -64,4 +64,14 @@ describe('parseSteps', () => {
     expect(parseSteps({ steps: [{ instruction: 'Mix.' }] })).toHaveLength(1);
     expect(() => parseSteps([{ title: 'x' }])).toThrow(/instruction/);
   });
+
+  it('reads the video time from videoSeconds or videoTimestamp', () => {
+    const rows = parseSteps([
+      { instruction: 'a', videoSeconds: 42 },
+      { instruction: 'b', videoTimestamp: '2:15' },
+      { instruction: 'c' },
+    ]);
+    expect(rows.map((row) => row.videoSeconds)).toEqual([42, 135, null]);
+    expect(() => parseSteps([{ instruction: 'd', videoTimestamp: 'soon' }])).toThrow(/videoTimestamp/);
+  });
 });

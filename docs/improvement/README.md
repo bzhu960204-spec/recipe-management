@@ -14,7 +14,7 @@
 | [03-code-structure.md](./03-code-structure.md) | 代码结构与可维护性 | 阶段一的结构治理 |
 | [04-data-ops.md](./04-data-ops.md) | 数据、备份与运维 | 阶段一的备份恢复 |
 | [05-roadmap.md](./05-roadmap.md) | 三阶段路线图与进度勾选（**阶段一已完成**，附实施记录） | 日常跟踪 |
-| `designs/` | 单项详细设计：[backup-restore](./designs/backup-restore.md)（已实现）、[cook-mode-v2](./designs/cook-mode-v2.md)（已实施）、[recipe-detail-v2](./designs/recipe-detail-v2.md)、[import-workflow](./designs/import-workflow.md)、[cooking-log](./designs/cooking-log.md)、[discovery](./designs/discovery.md)（以上四份已确认） | 动手实现前编写，确认后再实施 |
+| `designs/` | 单项详细设计：[backup-restore](./designs/backup-restore.md)（已实现）、[cook-mode-v2](./designs/cook-mode-v2.md)（已实施）、[recipe-detail-v2](./designs/recipe-detail-v2.md)（已实施）、[import-workflow](./designs/import-workflow.md)（已实施）、[cooking-log](./designs/cooking-log.md)（已实施）、[discovery](./designs/discovery.md)（已确认） | 动手实现前编写，确认后再实施 |
 
 ## 约定
 

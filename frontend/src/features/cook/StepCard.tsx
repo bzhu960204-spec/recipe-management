@@ -3,7 +3,9 @@ import { Chip } from '@/components/ui/primitives';
 import { formatClock, formatTemperature, remainingMs, type CookTimer } from '@/lib/cookSession';
 import { formatAmount, formatDuration } from '@/lib/quantity';
 import { cn } from '@/lib/utils';
+import { formatVideoTime } from '@/lib/youtube';
 import type { Ingredient, Step } from '@/lib/types';
+import { useUnitSystem } from '@/stores/units';
 
 interface Props {
   step: Step;
@@ -19,6 +21,8 @@ interface Props {
   onSelect?: () => void;
   onToggleDone?: () => void;
   onTimer?: () => void;
+  /** Present when the recipe has a playable video: jumps there (detail) or opens YouTube (Cook Mode). */
+  onVideo?: (seconds: number) => void;
 }
 
 /** One method step with the amounts it uses at the current scale, its timing and its temperature. */
@@ -35,14 +39,18 @@ export function StepCard({
   onSelect,
   onToggleDone,
   onTimer,
+  onVideo,
 }: Props) {
   const cooking = mode === 'cook';
+  const system = useUnitSystem();
   const used = step.usedIngredientIds
     .map((id) => ingredientsById.get(id))
     .filter((value): value is Ingredient => Boolean(value))
     // The API returns the links as a set; show them in recipe order so chips do not reshuffle on reload.
     .sort((a, b) => a.sortOrder - b.sortOrder);
-  const hasMeta = used.length > 0 || Boolean(step.durationSeconds) || Boolean(step.temperatureC);
+  const videoSeconds = onVideo && step.videoSeconds != null ? step.videoSeconds : null;
+  const hasMeta =
+    used.length > 0 || Boolean(step.durationSeconds) || Boolean(step.temperatureC) || videoSeconds !== null;
 
   return (
     <div
@@ -83,8 +91,22 @@ export function StepCard({
 
         {hasMeta && (
           <div className={cn('flex flex-wrap gap-1.5', cooking ? 'mt-3' : 'mt-2')}>
+            {videoSeconds !== null && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onVideo?.(videoSeconds);
+                }}
+                aria-label={`Play the video from ${formatVideoTime(videoSeconds)}`}
+                className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs font-semibold tabular-nums transition-colors hover:bg-muted [&_svg]:size-3"
+              >
+                <Play className="fill-current" />
+                <span translate="no">{formatVideoTime(videoSeconds)}</span>
+              </button>
+            )}
             {used.map((ingredient) => {
-              const amount = formatAmount(ingredient, factor);
+              const amount = formatAmount(ingredient, factor, system);
               return (
                 <Chip key={ingredient.id} className="bg-surface-raised">
                   {amount && (

@@ -54,6 +54,10 @@ public class RecipeStep {
     @Column(name = "temperature_c", precision = 8, scale = 2)
     private BigDecimal temperatureC;
 
+    /** Where this step starts in the source video, in seconds. */
+    @Column(name = "video_seconds")
+    private Integer videoSeconds;
+
     @Column(name = "image_url", length = 2048)
     private String imageUrl;
 

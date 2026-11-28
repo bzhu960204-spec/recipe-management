@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, Copy, ListChecks, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/primitives';
+import { defaultChoice } from '@/lib/importPlan';
 import type { ImportPreview } from '@/lib/types';
 
 interface Props {
@@ -10,11 +11,15 @@ interface Props {
   pending: boolean;
   error: string | null;
   onConfirm: () => void;
+  onReview: () => void;
   onClose: () => void;
 }
 
-/** Read-only confirmation of a dropped recipe file: counts + warnings, then commit. */
-export function ImportConfirmDialog({ preview, pending, error, onConfirm, onClose }: Props) {
+/**
+ * Quick confirmation of a dropped recipe file with the default actions (likely duplicates are skipped).
+ * Anything finer — per-recipe choices, edits — happens on the import page via "Review".
+ */
+export function ImportConfirmDialog({ preview, pending, error, onConfirm, onReview, onClose }: Props) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !pending) onClose();
@@ -24,6 +29,7 @@ export function ImportConfirmDialog({ preview, pending, error, onConfirm, onClos
   }, [onClose, pending]);
 
   const warningCount = preview.items.reduce((total, item) => total + item.warnings.length, 0);
+  const importCount = preview.items.filter((item) => defaultChoice(item).kind !== 'skip').length;
 
   return createPortal(
     <div
@@ -67,12 +73,21 @@ export function ImportConfirmDialog({ preview, pending, error, onConfirm, onClos
                     {item.recipe.ingredients?.length ?? 0} ingredients · {item.recipe.steps?.length ?? 0} steps
                   </span>
                 </div>
+                {item.duplicates.length > 0 && (
+                  <p className="mt-2 flex items-start gap-2 text-xs">
+                    <Copy className="mt-0.5 size-3.5 shrink-0" />
+                    <span>
+                      Might already exist as <span className="font-semibold">{item.duplicates[0].title}</span> (
+                      {item.duplicates[0].matchedBy === 'SOURCE' ? 'same source' : 'same title'}). Will be skipped.
+                    </span>
+                  </p>
+                )}
                 {item.warnings.length > 0 && (
                   <ul className="mt-2 space-y-1 border-t border-border pt-2">
-                    {item.warnings.map((warning) => (
-                      <li key={warning} className="flex items-start gap-2 text-xs text-muted-foreground">
+                    {item.warnings.map((warning, index) => (
+                      <li key={index} className="flex items-start gap-2 text-xs text-muted-foreground">
                         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                        {warning}
+                        {warning.message}
                       </li>
                     ))}
                   </ul>
@@ -84,12 +99,16 @@ export function ImportConfirmDialog({ preview, pending, error, onConfirm, onClos
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
 
-        <footer className="flex justify-end gap-2 border-t border-border px-5 py-3">
+        <footer className="flex flex-wrap justify-end gap-2 border-t border-border px-5 py-3">
+          <Button type="button" variant="ghost" className="mr-auto" onClick={onReview} disabled={pending}>
+            <ListChecks />
+            Review on import page
+          </Button>
           <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button type="button" variant="primary" onClick={onConfirm} disabled={pending}>
-            {pending ? 'Importing…' : 'Confirm import'}
+          <Button type="button" variant="primary" onClick={onConfirm} disabled={pending || importCount === 0}>
+            {pending ? 'Importing…' : `Import ${importCount}`}
           </Button>
         </footer>
       </div>

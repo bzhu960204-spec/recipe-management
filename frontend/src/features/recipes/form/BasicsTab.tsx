@@ -26,7 +26,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
           Import JSON
         </Button>
       </div>
-      <Field label="Title">
+      <Field label="Title" path="title">
         <Input
           value={draft.title}
           onChange={(event) => patch({ title: event.target.value })}
@@ -35,12 +35,12 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
         />
       </Field>
 
-      <Field label="Description" hint="One or two lines about what this dish is.">
+      <Field label="Description" path="description" hint="One or two lines about what this dish is.">
         <Textarea rows={2} value={draft.description} onChange={(event) => patch({ description: event.target.value })} />
       </Field>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Serves">
+        <Field label="Serves" path="servings">
           <Input
             type="number"
             min={0}
@@ -56,7 +56,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
             placeholder="servings"
           />
         </Field>
-        <Field label="Difficulty">
+        <Field label="Difficulty" path="difficulty">
           <Select
             value={draft.difficulty}
             onChange={(event) => patch({ difficulty: event.target.value as Difficulty | '' })}
@@ -72,7 +72,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Prep (min)">
+        <Field label="Prep (min)" path="times.prepMinutes">
           <Input
             type="number"
             min={0}
@@ -80,7 +80,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
             onChange={(event) => patch({ prepMinutes: event.target.value })}
           />
         </Field>
-        <Field label="Cook (min)">
+        <Field label="Cook (min)" path="times.cookMinutes">
           <Input
             type="number"
             min={0}
@@ -88,7 +88,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
             onChange={(event) => patch({ cookMinutes: event.target.value })}
           />
         </Field>
-        <Field label="Total (min)" hint="Left blank, prep + cook is used.">
+        <Field label="Total (min)" path="times.totalMinutes" hint="Left blank, prep + cook is used.">
           <Input
             type="number"
             min={0}
@@ -98,7 +98,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
         </Field>
       </div>
 
-      <Field label="Category">
+      <Field label="Category" path="category">
         <Input
           list="kl-category-suggestions"
           value={draft.category}
@@ -113,14 +113,14 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
       </Field>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="Source name">
+        <Field label="Source name" path="source.name">
           <Input
             value={draft.sourceName}
             onChange={(event) => patch({ sourceName: event.target.value })}
             placeholder="Kenji López-Alt"
           />
         </Field>
-        <Field label="Source URL">
+        <Field label="Source URL" path="source.url">
           <Input
             type="url"
             value={draft.sourceUrl}
@@ -133,7 +133,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
             placeholder="https://…"
           />
         </Field>
-        <Field label="Source type">
+        <Field label="Source type" path="source.type">
           <Select
             value={draft.sourceType}
             onChange={(event) => patch({ sourceType: event.target.value as SourceType | '' })}
@@ -148,7 +148,7 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
         </Field>
       </div>
 
-      <Field label="Image URL" hint="An uploaded photo always wins over this link.">
+      <Field label="Image URL" path="imageUrl" hint="An uploaded photo always wins over this link.">
         <Input
           type="url"
           value={draft.imageUrl}

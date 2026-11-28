@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { CheckSquare, Download, Search, SlidersHorizontal, Star, Plus, Upload } from 'lucide-react';
+import { Bookmark, CheckSquare, Download, Search, SlidersHorizontal, Star, Plus, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select } from '@/components/ui/input';
 import { Chip } from '@/components/ui/primitives';
 import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';
+import { commitSummary, toCommitItems } from '@/lib/importPlan';
 import type { Difficulty, ImportPreview } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ImportConfirmDialog } from './ImportConfirmDialog';
@@ -33,6 +35,8 @@ const SORT_OPTIONS = [
   { label: 'Newest first', value: 'createdAt,desc' },
   { label: 'Title A–Z', value: 'title,asc' },
   { label: 'Quickest first', value: 'totalMinutes,asc' },
+  { label: 'Recently cooked', value: 'lastCookedOn,desc' },
+  { label: 'Most cooked', value: 'cookCount,desc' },
 ];
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -51,12 +55,27 @@ export function RecipesPage() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const selectedId = id ? Number(id) : undefined;
+  // The detail pane names the tab after its recipe; the list only owns the title when nothing is open.
+  useDocumentTitle(selectedId === undefined ? 'Recipes' : null);
   const categorySlug = searchParams.get('category') ?? undefined;
   const query = searchParams.get('q') ?? '';
   const favorite = searchParams.get('favorite') === 'true';
+  const wantToCook = searchParams.get('wantToCook') === 'true';
+  const neverCooked = searchParams.get('neverCooked') === 'true';
   const maxMinutes = searchParams.get('maxMinutes') ? Number(searchParams.get('maxMinutes')) : undefined;
   const difficulty = searchParams.get('difficulty') ?? undefined;
   const sort = searchParams.get('sort') ?? DEFAULT_SORT;
+  const newParam = searchParams.get('new');
+  const newIds = useMemo(
+    () =>
+      new Set(
+        (newParam ?? '')
+          .split(',')
+          .map(Number)
+          .filter((value) => Number.isInteger(value) && value > 0),
+      ),
+    [newParam],
+  );
 
   // The box updates instantly; the URL (and so the request) follows once typing pauses.
   const [queryInput, setQueryInput] = useState(query);
@@ -68,8 +87,19 @@ export function RecipesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the typed text should restart the timer
   }, [queryInput]);
 
-  const filters = { q: query.trim(), category: categorySlug, favorite, maxMinutes, difficulty, sort };
-  const activeFilterCount = [favorite, maxMinutes, difficulty, sort !== DEFAULT_SORT].filter(Boolean).length;
+  const filters = {
+    q: query.trim(),
+    category: categorySlug,
+    favorite,
+    wantToCook,
+    neverCooked,
+    maxMinutes,
+    difficulty,
+    sort,
+  };
+  const activeFilterCount = [favorite, wantToCook, neverCooked, maxMinutes, difficulty, sort !== DEFAULT_SORT].filter(
+    Boolean,
+  ).length;
   const categories = useCategories();
   const recipes = useRecipes(filters);
   const previewFile = useImportPreviewFile();
@@ -96,6 +126,8 @@ export function RecipesPage() {
         const next = new URLSearchParams(current);
         if (value === undefined || value === '') next.delete(key);
         else next.set(key, value);
+        // The "new" badges belong to the list as it was right after an import; any filter change ends that.
+        next.delete('new');
         return next;
       },
       { replace: true },
@@ -157,16 +189,15 @@ export function RecipesPage() {
   function confirmImport() {
     if (!importPreview) return;
     setActionError(null);
-    commit.mutate(
-      importPreview.items.map((item) => item.recipe),
-      {
-        onSuccess: (created) => {
-          setImportPreview(null);
-          toast.success(`Imported ${created.length} ${created.length === 1 ? 'recipe' : 'recipes'}`);
-        },
-        onError: (cause) => setActionError(cause instanceof ApiError ? cause.message : 'Import failed.'),
+    commit.mutate(toCommitItems(importPreview.items, new Map()), {
+      onSuccess: (result) => {
+        setImportPreview(null);
+        toast.success(commitSummary(result));
+        const ids = [...result.created, ...result.replaced].map((recipe) => recipe.id);
+        if (ids.length > 0) navigate(`/recipes?new=${ids.join(',')}`);
       },
-    );
+      onError: (cause) => setActionError(cause instanceof ApiError ? cause.message : 'Import failed.'),
+    });
   }
 
   const pages = recipes.data?.pages ?? [];
@@ -250,6 +281,15 @@ export function RecipesPage() {
                     <Star className={cn(favorite && 'fill-current')} />
                     Favourites
                   </Chip>
+                </button>
+                <button type="button" onClick={() => setParam('wantToCook', wantToCook ? undefined : 'true')}>
+                  <Chip active={wantToCook}>
+                    <Bookmark className={cn(wantToCook && 'fill-current')} />
+                    Want to cook
+                  </Chip>
+                </button>
+                <button type="button" onClick={() => setParam('neverCooked', neverCooked ? undefined : 'true')}>
+                  <Chip active={neverCooked}>Never cooked</Chip>
                 </button>
                 {DURATION_FILTERS.map((filter) => (
                   <button
@@ -338,6 +378,7 @@ export function RecipesPage() {
             selectedId={selectedId}
             selectable={selectMode}
             checkedIds={selectedIds}
+            newIds={newIds}
             onToggle={toggleSelect}
           />
           {hasNextPage && (
@@ -375,6 +416,7 @@ export function RecipesPage() {
           pending={commit.isPending}
           error={actionError}
           onConfirm={confirmImport}
+          onReview={() => navigate('/import', { state: { preview: importPreview } })}
           onClose={() => {
             setImportPreview(null);
             setActionError(null);

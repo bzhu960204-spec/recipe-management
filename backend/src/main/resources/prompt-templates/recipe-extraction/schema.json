@@ -87,6 +87,12 @@
         "title": { "type": "string", "maxLength": 255 },
         "section": { "type": "string", "maxLength": 120 },
         "durationSeconds": { "type": "integer", "minimum": 0 },
+        "videoTimestamp": {
+          "type": "string",
+          "pattern": "^\\d{1,2}(:\\d{2}){1,2}$",
+          "description": "Where this step starts in the source video, e.g. \"2:15\" or \"1:02:03\". Only when the transcript has timestamps."
+        },
+        "videoSeconds": { "type": "integer", "minimum": 0, "description": "Same as videoTimestamp, in seconds." },
         "temperature": {
           "type": "object",
           "additionalProperties": false,

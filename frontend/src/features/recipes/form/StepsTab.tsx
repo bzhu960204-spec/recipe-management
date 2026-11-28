@@ -19,7 +19,13 @@ import { Button } from '@/components/ui/button';
 import { Input, Textarea } from '@/components/ui/input';
 import { Card, Chip } from '@/components/ui/primitives';
 import { insertAfter, newStep, type Draft, type StepDraft } from '@/lib/recipeDraft';
+import { cn } from '@/lib/utils';
+import { parseVideoTime } from '@/lib/youtube';
 import { Field, RowActions, SectionHeader, SortableRow } from './parts';
+
+function videoTimeInvalid(value: string): boolean {
+  return value.trim() !== '' && parseVideoTime(value) === null;
+}
 
 interface Props {
   draft: Draft;
@@ -74,7 +80,7 @@ export function StepsTab({ draft, setDraft, patch, scheduleAutoSave, onImportJso
         <SortableContext items={draft.steps.map((row) => row.uid)} strategy={verticalListSortingStrategy}>
           <ol className="space-y-3">
             {draft.steps.map((step, index) => (
-              <SortableRow key={step.uid} id={step.uid}>
+              <SortableRow key={step.uid} id={step.uid} path={`steps[${index}]`}>
                 {(handle) => (
                   <>
                     <div className="mb-2 flex items-center gap-2">
@@ -97,8 +103,8 @@ export function StepsTab({ draft, setDraft, patch, scheduleAutoSave, onImportJso
                       placeholder="Combine everything and simmer for 20 minutes."
                     />
 
-                    <div className="mt-2 grid gap-2 sm:grid-cols-3">
-                      <Field label="Timer (min)" compact>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-4">
+                      <Field label="Timer (min)" compact path={`steps[${index}].durationSeconds`}>
                         <Input
                           type="number"
                           min={0}
@@ -107,7 +113,7 @@ export function StepsTab({ draft, setDraft, patch, scheduleAutoSave, onImportJso
                           onChange={(event) => patchStep(step.uid, { durationMinutes: event.target.value })}
                         />
                       </Field>
-                      <Field label="Temperature (°C)" compact>
+                      <Field label="Temperature (°C)" compact path={`steps[${index}].temperatureC`}>
                         <Input
                           type="number"
                           step="any"
@@ -115,10 +121,25 @@ export function StepsTab({ draft, setDraft, patch, scheduleAutoSave, onImportJso
                           onChange={(event) => patchStep(step.uid, { temperatureC: event.target.value })}
                         />
                       </Field>
-                      <Field label="Section" compact>
+                      <Field label="Section" compact path={`steps[${index}].section`}>
                         <Input
                           value={step.section}
                           onChange={(event) => patchStep(step.uid, { section: event.target.value })}
+                        />
+                      </Field>
+                      <Field
+                        label="Video time (m:ss)"
+                        compact
+                        path={`steps[${index}].videoSeconds`}
+                        hint={videoTimeInvalid(step.videoTime) ? 'Use m:ss, e.g. 2:15' : undefined}
+                      >
+                        <Input
+                          value={step.videoTime}
+                          inputMode="numeric"
+                          placeholder="2:15"
+                          aria-invalid={videoTimeInvalid(step.videoTime)}
+                          className={cn(videoTimeInvalid(step.videoTime) && 'border-destructive')}
+                          onChange={(event) => patchStep(step.uid, { videoTime: event.target.value })}
                         />
                       </Field>
                     </div>

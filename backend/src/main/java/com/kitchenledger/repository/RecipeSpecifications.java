@@ -1,6 +1,7 @@
 package com.kitchenledger.repository;
 
 import com.kitchenledger.domain.Category;
+import com.kitchenledger.domain.CookLog;
 import com.kitchenledger.domain.Difficulty;
 import com.kitchenledger.domain.Recipe;
 import com.kitchenledger.domain.RecipeIngredient;
@@ -86,6 +87,25 @@ public final class RecipeSpecifications {
             return null;
         }
         return (root, query, cb) -> cb.isTrue(root.get("favorite"));
+    }
+
+    public static Specification<Recipe> wantToCookOnly(Boolean wantToCook) {
+        if (wantToCook == null || !wantToCook) {
+            return null;
+        }
+        return (root, query, cb) -> cb.isTrue(root.get("wantToCook"));
+    }
+
+    public static Specification<Recipe> neverCookedOnly(Boolean neverCooked) {
+        if (neverCooked == null || !neverCooked) {
+            return null;
+        }
+        return (root, query, cb) -> {
+            Subquery<Long> cooked = query.subquery(Long.class);
+            var log = cooked.from(CookLog.class);
+            cooked.select(cb.literal(1L)).where(cb.equal(log.get("recipe"), root));
+            return cb.not(cb.exists(cooked));
+        };
     }
 
     public static Specification<Recipe> hasDifficulty(Difficulty difficulty) {

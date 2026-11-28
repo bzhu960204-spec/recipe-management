@@ -10,7 +10,10 @@ import {
   pauseTimer,
   reconcile,
   remainingMs,
+  resetServings,
   resumeTimer,
+  scaleToIngredient,
+  setServings,
   settleTimers,
   startTimer,
   STALE_AFTER_MS,
@@ -55,6 +58,18 @@ describe('timers', () => {
     let session = startTimer(createSession(1, T0), { stepId: 10, label: 'A', durationMs: 1000 }, T0);
     session = startTimer(session, { stepId: 10, label: 'A', durationMs: 1000 }, T0 + 1);
     expect(session.timers).toHaveLength(1);
+  });
+});
+
+describe('servings scaled from an ingredient', () => {
+  it('keeps the anchor until servings are changed another way, and drops it if the ingredient goes', () => {
+    const anchor = { ingredientId: 2, amount: 300, unit: 'g' };
+    const scaled = scaleToIngredient(createSession(1, T0), 1.6, anchor, T0);
+    expect(scaled).toMatchObject({ servings: 1.6, scaledBy: anchor });
+
+    expect(setServings(scaled, 2.6, T0).scaledBy).toBeNull();
+    expect(resetServings(scaled, T0)).toMatchObject({ servings: null, scaledBy: null });
+    expect(reconcile(scaled, { ...recipe, ingredients: [{ id: 1 }] }).scaledBy).toBeNull();
   });
 });
 

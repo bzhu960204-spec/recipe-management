@@ -58,6 +58,8 @@ export interface Step {
   instruction: string;
   durationSeconds: number | null;
   temperatureC: number | null;
+  /** Where the step starts in the source video, in seconds. Omitted by the API when unset. */
+  videoSeconds?: number | null;
   imageUrl?: string | null;
   imageKey?: string | null;
   usedIngredientIds: number[];
@@ -73,7 +75,12 @@ export interface RecipeSummary {
   totalMinutes: number | null;
   difficulty: Difficulty | null;
   favorite: boolean;
+  /** On the "want to cook" shortlist; cleared automatically when a cook is logged. */
+  wantToCook: boolean;
   ingredientCount: number;
+  cookCount: number;
+  /** ISO date (yyyy-mm-dd) of the most recent cooking log; absent when never cooked. */
+  lastCookedOn?: string | null;
   category?: CategoryRef | null;
   updatedAt: string;
 }
@@ -101,15 +108,67 @@ export interface Page<T> {
   size: number;
 }
 
+/** One time a recipe was cooked. `cookedOn` is an ISO date (yyyy-mm-dd). */
+export interface CookLog {
+  id: number;
+  recipeId: number;
+  cookedOn: string;
+  rating?: number | null;
+  servings?: number | null;
+  notes?: string | null;
+  imageKey?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CookLogInput {
+  cookedOn: string;
+  rating: number | null;
+  servings: number | null;
+  notes: string | null;
+}
+
+export interface CookLogCreated {
+  log: CookLog;
+  removedFromWantToCook: boolean;
+}
+
+/** `path` points into the parsed recipe (e.g. `ingredients[2].quantity`); null when nothing to point at. */
+export interface ImportWarning {
+  message: string;
+  path: string | null;
+}
+
+export interface ImportDuplicate {
+  recipeId: number;
+  title: string;
+  matchedBy: 'SOURCE' | 'TITLE';
+}
+
 export interface ImportPreviewItem {
   index: number;
   recipe: RecipeUpsert;
-  warnings: string[];
+  warnings: ImportWarning[];
+  duplicates: ImportDuplicate[];
 }
 
 export interface ImportPreview {
   recipeCount: number;
   items: ImportPreviewItem[];
+}
+
+export type ImportAction = 'CREATE' | 'REPLACE' | 'SKIP';
+
+export interface ImportCommitItem {
+  recipe?: RecipeUpsert;
+  action: ImportAction;
+  targetId?: number;
+}
+
+export interface ImportCommitResult {
+  created: Array<{ id: number; title: string }>;
+  replaced: Array<{ id: number; title: string }>;
+  skipped: number;
 }
 
 export interface RecipeUpsert {
@@ -144,6 +203,7 @@ export interface RecipeUpsert {
     instruction: string;
     durationSeconds?: number | null;
     temperatureC?: number | null;
+    videoSeconds?: number | null;
     imageUrl?: string | null;
     uses?: string[];
   }>;

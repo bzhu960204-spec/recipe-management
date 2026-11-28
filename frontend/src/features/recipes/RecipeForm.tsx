@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { JsonImportDialog } from '@/components/JsonImportDialog';
+import { pathCandidates, tabForPath, type EditorTab } from '@/lib/fieldPath';
 import {
   basicsPatch,
   ingredientKey,
@@ -10,6 +11,7 @@ import {
   toDraft,
   toIngredientDraft,
   toUpsert,
+  videoTimeText,
   type Draft,
   type StepDraft,
 } from '@/lib/recipeDraft';
@@ -40,14 +42,16 @@ interface Props {
   onCancel: () => void;
   /** When provided (edit mode), the form silently saves on blur without navigating away. */
   onAutoSave?: (recipe: RecipeUpsert) => Promise<void>;
+  /** A field path such as `ingredients[2].quantity`: opens its tab, scrolls to it and flashes it. */
+  focus?: string | null;
 }
+
+const FLASH_MS = 2000;
 
 /**
  * One form serves three jobs: create, edit and correcting an import preview before it is committed.
  * The photo itself is uploaded from the recipe page, because the API needs a saved recipe to attach it to.
  */
-type EditorTab = 'basics' | 'ingredients' | 'steps' | 'notes';
-
 const EDITOR_TABS: { id: EditorTab; label: string }[] = [
   { id: 'basics', label: 'Basics' },
   { id: 'ingredients', label: 'Ingredients' },
@@ -79,10 +83,20 @@ const JSON_IMPORT_CONFIG: Record<
   },
 };
 
-export function RecipeForm({ initial, submitLabel, pending = false, error, onSubmit, onCancel, onAutoSave }: Props) {
+export function RecipeForm({
+  initial,
+  submitLabel,
+  pending = false,
+  error,
+  onSubmit,
+  onCancel,
+  onAutoSave,
+  focus,
+}: Props) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial));
   const [validation, setValidation] = useState<string | null>(null);
-  const [tab, setTab] = useState<EditorTab>('basics');
+  const [tab, setTab] = useState<EditorTab>(() => (focus ? tabForPath(focus) : 'basics'));
+  const formRef = useRef<HTMLFormElement>(null);
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set());
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
@@ -93,6 +107,24 @@ export function RecipeForm({ initial, submitLabel, pending = false, error, onSub
   const suggestions = useMemo(() => (categories.data ?? []).map((category) => category.name), [categories.data]);
 
   const { autoStatus, scheduleAutoSave, saveNow } = useAutoSave(draft, initial, onAutoSave);
+
+  // Runs once the tab chosen from `focus` has rendered; the closest existing anchor wins.
+  useEffect(() => {
+    if (!focus || !formRef.current) return;
+    const root = formRef.current;
+    const target = pathCandidates(focus)
+      .map((path) => root.querySelector<HTMLElement>(`[data-path="${path}"]`))
+      .find((element) => element !== null);
+    if (!target) return;
+    target.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    target.querySelector<HTMLElement>('input, textarea, select')?.focus({ preventScroll: true });
+    target.classList.add('kl-flash');
+    const timer = window.setTimeout(() => target.classList.remove('kl-flash'), FLASH_MS);
+    return () => {
+      window.clearTimeout(timer);
+      target.classList.remove('kl-flash');
+    };
+  }, [focus]);
 
   function patch(changes: Partial<Draft>) {
     setDraft((previous) => ({ ...previous, ...changes }));
@@ -140,6 +172,7 @@ export function RecipeForm({ initial, submitLabel, pending = false, error, onSub
         instruction: payload.instruction,
         durationMinutes: payload.durationSeconds == null ? '' : String(Math.round(payload.durationSeconds / 60)),
         temperatureC: numberText(payload.temperatureC),
+        videoTime: videoTimeText(payload.videoSeconds),
         uses: (payload.uses ?? [])
           .map((reference) => uidByKey.get(reference.trim().toLowerCase()))
           .filter((uid): uid is string => uid !== undefined),
@@ -190,7 +223,7 @@ export function RecipeForm({ initial, submitLabel, pending = false, error, onSub
   }
 
   return (
-    <form onSubmit={submit} onBlur={scheduleAutoSave} className="space-y-5">
+    <form ref={formRef} onSubmit={submit} onBlur={scheduleAutoSave} className="space-y-5">
       {onAutoSave && (
         <div className="sticky top-0 z-20 flex justify-end">
           <AutoSaveIndicator status={autoStatus} invalid={!draft.title.trim()} />

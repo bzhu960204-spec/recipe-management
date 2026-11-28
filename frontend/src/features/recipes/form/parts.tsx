@@ -12,15 +12,18 @@ export function Field({
   label,
   hint,
   compact = false,
+  path,
   children,
 }: {
   label: string;
   hint?: string;
   compact?: boolean;
+  /** Recipe field path (e.g. `times.prepMinutes`) so an import warning can jump here. */
+  path?: string;
   children: React.ReactNode;
 }) {
   return (
-    <label className="block">
+    <label className="block" data-path={path}>
       <span
         className={cn(
           'mb-1 block font-medium text-muted-foreground',
@@ -157,7 +160,15 @@ export function RowActions({
 }
 
 /** Sortable wrapper: renders a draggable <li> and hands the drag handle to its children. */
-export function SortableRow({ id, children }: { id: string; children: (handle: ReactNode) => ReactNode }) {
+export function SortableRow({
+  id,
+  path,
+  children,
+}: {
+  id: string;
+  path?: string;
+  children: (handle: ReactNode) => ReactNode;
+}) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
   const style = { transform: CSS.Transform.toString(transform), transition };
   const handle = (
@@ -175,6 +186,7 @@ export function SortableRow({ id, children }: { id: string; children: (handle: R
     <li
       ref={setNodeRef}
       style={style}
+      data-path={path}
       className={cn(
         'rounded-[var(--radius-card)] border border-border bg-surface-raised p-3',
         isDragging && 'relative z-10 shadow-lg',
@@ -187,23 +199,26 @@ export function SortableRow({ id, children }: { id: string; children: (handle: R
 
 export function SortableIngredientRow({
   ingredient,
+  path,
   onPatch,
   onInsert,
   onRemove,
 }: {
   ingredient: IngredientDraft;
+  /** `ingredients[n]`, n being the row's position in the recipe rather than within its section. */
+  path: string;
   onPatch: (changes: Partial<IngredientDraft>) => void;
   onInsert: () => void;
   onRemove: () => void;
 }) {
   return (
-    <SortableRow id={ingredient.uid}>
+    <SortableRow id={ingredient.uid} path={path}>
       {(handle) => (
         <div className="flex gap-2">
           <div className="pt-6">{handle}</div>
           <div className="min-w-0 flex-1">
             <div className="grid gap-2 sm:grid-cols-[5rem_5rem_6rem_1fr]">
-              <Field label="Amount" compact>
+              <Field label="Amount" compact path={`${path}.quantity`}>
                 <Input
                   type="number"
                   step="any"
@@ -211,7 +226,7 @@ export function SortableIngredientRow({
                   onChange={(event) => onPatch({ quantity: event.target.value })}
                 />
               </Field>
-              <Field label="to" compact>
+              <Field label="to" compact path={`${path}.quantityMax`}>
                 <Input
                   type="number"
                   step="any"
@@ -219,14 +234,14 @@ export function SortableIngredientRow({
                   onChange={(event) => onPatch({ quantityMax: event.target.value })}
                 />
               </Field>
-              <Field label="Unit" compact>
+              <Field label="Unit" compact path={`${path}.unit`}>
                 <Input
                   value={ingredient.unit}
                   onChange={(event) => onPatch({ unit: event.target.value })}
                   placeholder="g"
                 />
               </Field>
-              <Field label="Name" compact>
+              <Field label="Name" compact path={`${path}.name`}>
                 <Input
                   value={ingredient.name}
                   onChange={(event) => onPatch({ name: event.target.value })}
@@ -236,7 +251,7 @@ export function SortableIngredientRow({
             </div>
 
             <div className="mt-2">
-              <Field label="Note" compact>
+              <Field label="Note" compact path={`${path}.note`}>
                 <Input
                   value={ingredient.note}
                   onChange={(event) => onPatch({ note: event.target.value })}

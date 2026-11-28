@@ -24,6 +24,7 @@ import org.hibernate.annotations.Formula;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -86,6 +87,10 @@ public class Recipe {
     @Column(nullable = false)
     private boolean favorite = false;
 
+    /** "I want to try this": a shortlist for deciding what to cook, separate from "this was good" (favorite). */
+    @Column(name = "want_to_cook", nullable = false)
+    private boolean wantToCook = false;
+
     @Lob
     @Column(name = "personal_notes")
     private String personalNotes;
@@ -97,6 +102,12 @@ public class Recipe {
     /** Read-only count so list pages never load every ingredient row just to show a number. */
     @Formula("(select count(*) from recipe_ingredients ri where ri.recipe_id = id)")
     private int ingredientCount;
+
+    @Formula("(select count(*) from cook_logs cl where cl.recipe_id = id)")
+    private int cookCount;
+
+    @Formula("(select max(cl.cooked_on) from cook_logs cl where cl.recipe_id = id)")
+    private LocalDate lastCookedOn;
 
     @Lob
     @Column(name = "import_payload")

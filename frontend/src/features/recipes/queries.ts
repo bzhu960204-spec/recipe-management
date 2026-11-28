@@ -1,11 +1,22 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { ImportPreview, Page, RecipeDetail, RecipeSummary, RecipeUpsert, Category } from '@/lib/types';
+import type {
+  Category,
+  ImportCommitItem,
+  ImportCommitResult,
+  ImportPreview,
+  Page,
+  RecipeDetail,
+  RecipeSummary,
+  RecipeUpsert,
+} from '@/lib/types';
 
 export interface RecipeFilters {
   q?: string;
   category?: string;
   favorite?: boolean;
+  wantToCook?: boolean;
+  neverCooked?: boolean;
   difficulty?: string;
   maxMinutes?: number;
   sort?: string;
@@ -68,12 +79,15 @@ export function useToggleFavorite() {
   });
 }
 
-export function useSaveNotes() {
+export function useToggleWantToCook() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, notes }: { id: number; notes: string }) =>
-      api.put<RecipeDetail>(`/api/recipes/${id}/notes`, { notes }),
-    onSuccess: (recipe) => client.setQueryData(['recipe', recipe.id], recipe),
+    mutationFn: ({ id, wantToCook }: { id: number; wantToCook: boolean }) =>
+      api.put<RecipeDetail>(`/api/recipes/${id}/want-to-cook`, { wantToCook }),
+    onSuccess: (recipe) => {
+      client.setQueryData(['recipe', recipe.id], recipe);
+      void client.invalidateQueries({ queryKey: ['recipes'] });
+    },
   });
 }
 
@@ -181,10 +195,11 @@ export function useImportPreviewFile() {
 export function useImportCommit() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (recipes: RecipeUpsert[]) => api.post<RecipeDetail[]>('/api/import/commit', { recipes }),
-    onSuccess: () => {
+    mutationFn: (items: ImportCommitItem[]) => api.post<ImportCommitResult>('/api/import/commit', { items }),
+    onSuccess: (result) => {
       void client.invalidateQueries({ queryKey: ['recipes'] });
       void client.invalidateQueries({ queryKey: ['categories'] });
+      for (const recipe of result.replaced) void client.invalidateQueries({ queryKey: ['recipe', recipe.id] });
     },
   });
 }

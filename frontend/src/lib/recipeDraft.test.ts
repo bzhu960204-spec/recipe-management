@@ -61,6 +61,7 @@ describe('toDraft / toUpsert', () => {
           instruction: 'Dredge in flour and salt.',
           durationSeconds: 120,
           temperatureC: 180,
+          videoSeconds: 3723,
           uses: ['flour', 'salt'],
         },
       ],
@@ -82,9 +83,19 @@ describe('toDraft / toUpsert', () => {
         instruction: '  Boil.  ',
         durationMinutes: '1.5',
         temperatureC: '',
+        videoTime: '2:15',
         uses: [blank.uid],
       },
-      { uid: 'b', section: '', title: '', instruction: '   ', durationMinutes: '', temperatureC: '', uses: [] },
+      {
+        uid: 'b',
+        section: '',
+        title: '',
+        instruction: '   ',
+        durationMinutes: '',
+        temperatureC: '',
+        videoTime: '',
+        uses: [],
+      },
     ];
 
     const upsert = toUpsert(draft);
@@ -92,7 +103,15 @@ describe('toDraft / toUpsert', () => {
     expect(upsert.title).toBe('Soup');
     expect(upsert.ingredients).toEqual([]);
     expect(upsert.steps).toEqual([
-      { section: null, title: null, instruction: 'Boil.', durationSeconds: 90, temperatureC: null, uses: [] },
+      {
+        section: null,
+        title: null,
+        instruction: 'Boil.',
+        durationSeconds: 90,
+        temperatureC: null,
+        videoSeconds: 135,
+        uses: [],
+      },
     ]);
   });
 });

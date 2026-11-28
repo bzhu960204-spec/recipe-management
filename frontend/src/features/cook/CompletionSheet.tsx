@@ -7,12 +7,12 @@ import { formatMinutes } from '@/lib/quantity';
 export function CompletionSheet({
   title,
   startedAt,
-  onWriteNote,
+  onLogCook,
   onBack,
 }: {
   title: string;
   startedAt: number;
-  onWriteNote: () => void;
+  onLogCook: (minutes: number) => void;
   onBack: () => void;
 }) {
   const minutes = Math.max(1, Math.round((Date.now() - startedAt) / 60_000));
@@ -35,9 +35,9 @@ export function CompletionSheet({
           {title} · cooked in {formatMinutes(minutes)}
         </p>
         <div className="mt-6 grid gap-2">
-          <Button variant="primary" size="lg" onClick={onWriteNote}>
+          <Button variant="primary" size="lg" onClick={() => onLogCook(minutes)}>
             <NotebookPen />
-            Write a note
+            Log a cook
           </Button>
           <Button variant="outline" size="lg" onClick={onBack}>
             Back to recipe

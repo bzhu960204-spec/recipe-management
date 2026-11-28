@@ -1,7 +1,8 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { Check, ChefHat, Clock, Star } from 'lucide-react';
+import { Bookmark, Check, ChefHat, Clock, Star } from 'lucide-react';
 import { Chip, Skeleton } from '@/components/ui/primitives';
 import { imageSrc } from '@/lib/api';
+import { cookedTimes } from '@/lib/cookLog';
 import { formatMinutes } from '@/lib/quantity';
 import { cn } from '@/lib/utils';
 import type { RecipeSummary } from '@/lib/types';
@@ -13,10 +14,12 @@ interface Props {
   /** When set, rows toggle a checkbox instead of navigating. */
   selectable?: boolean;
   checkedIds?: Set<number>;
+  /** Just imported; marked with a "New" badge. */
+  newIds?: Set<number>;
   onToggle?: (id: number) => void;
 }
 
-export function RecipeList({ recipes, isLoading, selectedId, selectable, checkedIds, onToggle }: Props) {
+export function RecipeList({ recipes, isLoading, selectedId, selectable, checkedIds, newIds, onToggle }: Props) {
   const { search } = useLocation();
 
   if (isLoading) {
@@ -78,6 +81,14 @@ export function RecipeList({ recipes, isLoading, selectedId, selectable, checked
             <span className="min-w-0 flex-1 py-0.5">
               <span className="flex items-start gap-1">
                 <span className="line-clamp-2 flex-1 text-sm font-semibold leading-snug">{recipe.title}</span>
+                {newIds?.has(recipe.id) && (
+                  <span className="shrink-0 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">
+                    New
+                  </span>
+                )}
+                {recipe.wantToCook && (
+                  <Bookmark className="mt-0.5 size-3.5 shrink-0 fill-current text-primary" aria-label="Want to cook" />
+                )}
                 {recipe.favorite && <Star className="mt-0.5 size-3.5 shrink-0 fill-current text-primary" />}
               </span>
 
@@ -89,6 +100,7 @@ export function RecipeList({ recipes, isLoading, selectedId, selectable, checked
                     {formatMinutes(recipe.totalMinutes)}
                   </span>
                 ) : null}
+                {recipe.cookCount > 0 && <span>{cookedTimes(recipe.cookCount)}</span>}
               </span>
             </span>
           </>

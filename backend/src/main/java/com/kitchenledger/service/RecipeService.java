@@ -5,13 +5,17 @@ import com.kitchenledger.domain.Recipe;
 import com.kitchenledger.domain.RecipeIngredient;
 import com.kitchenledger.domain.RecipeStep;
 import com.kitchenledger.domain.User;
+import com.kitchenledger.repository.CookLogRepository;
 import com.kitchenledger.repository.RecipeRepository;
 import com.kitchenledger.repository.RecipeSpecifications;
 import com.kitchenledger.repository.UserRepository;
 import com.kitchenledger.service.ingredient.UnitNormalizer;
+import com.kitchenledger.web.dto.ImportCommitRequest;
+import com.kitchenledger.web.dto.ImportCommitResponse;
 import com.kitchenledger.web.dto.RecipeDetailResponse;
 import com.kitchenledger.web.dto.RecipeSummaryResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
+import com.kitchenledger.web.error.BadRequestException;
 import com.kitchenledger.web.error.NotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,37 +35,45 @@ import java.util.Optional;
 public class RecipeService {
 
     private final RecipeRepository recipeRepository;
+    private final CookLogRepository cookLogRepository;
     private final UserRepository userRepository;
     private final CategoryService categoryService;
     private final ImageStorageService imageStorage;
 
     public RecipeService(
             RecipeRepository recipeRepository,
+            CookLogRepository cookLogRepository,
             UserRepository userRepository,
             CategoryService categoryService,
             ImageStorageService imageStorage) {
         this.recipeRepository = recipeRepository;
+        this.cookLogRepository = cookLogRepository;
         this.userRepository = userRepository;
         this.categoryService = categoryService;
         this.imageStorage = imageStorage;
     }
 
-    @Transactional(readOnly = true)
-    public Page<RecipeSummaryResponse> search(
-            Long ownerId,
+    /** Optional filters; null means "no constraint". */
+    public record SearchFilters(
             String query,
             String categorySlug,
             Boolean favorite,
             Difficulty difficulty,
             Integer maxMinutes,
-            Pageable pageable) {
+            Boolean wantToCook,
+            Boolean neverCooked) {
+    }
 
+    @Transactional(readOnly = true)
+    public Page<RecipeSummaryResponse> search(Long ownerId, SearchFilters filters, Pageable pageable) {
         Specification<Recipe> spec = Specification.where(RecipeSpecifications.ownedBy(ownerId))
-                .and(RecipeSpecifications.matchesText(query))
-                .and(RecipeSpecifications.hasCategorySlug(categorySlug))
-                .and(RecipeSpecifications.favoriteOnly(favorite))
-                .and(RecipeSpecifications.hasDifficulty(difficulty))
-                .and(RecipeSpecifications.maxTotalMinutes(maxMinutes));
+                .and(RecipeSpecifications.matchesText(filters.query()))
+                .and(RecipeSpecifications.hasCategorySlug(filters.categorySlug()))
+                .and(RecipeSpecifications.favoriteOnly(filters.favorite()))
+                .and(RecipeSpecifications.hasDifficulty(filters.difficulty()))
+                .and(RecipeSpecifications.maxTotalMinutes(filters.maxMinutes()))
+                .and(RecipeSpecifications.wantToCookOnly(filters.wantToCook()))
+                .and(RecipeSpecifications.neverCookedOnly(filters.neverCooked()));
 
         return recipeRepository.findAll(spec, pageable).map(RecipeSummaryResponse::from);
     }
@@ -78,43 +90,82 @@ public class RecipeService {
         return RecipeDetailResponse.from(insert(owner, request));
     }
 
-    /** All-or-nothing: one bad recipe in an import rolls back the whole batch, so a retry never duplicates. */
+    /**
+     * All-or-nothing: one bad recipe in an import rolls back the whole batch, so a retry never duplicates.
+     * REPLACE overwrites the imported content but keeps what the cook added: notes, favourite and photo.
+     */
     @Transactional
-    public List<RecipeDetailResponse> createAll(Long ownerId, List<RecipeUpsertRequest> requests) {
+    public ImportCommitResponse commitImport(Long ownerId, List<ImportCommitRequest.Item> items) {
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
-        List<Recipe> saved = new ArrayList<>();
-        for (RecipeUpsertRequest request : requests) {
-            saved.add(insert(owner, request));
+        List<Recipe> created = new ArrayList<>();
+        List<Recipe> replaced = new ArrayList<>();
+        int skipped = 0;
+        for (ImportCommitRequest.Item item : items) {
+            if (item.action() == ImportCommitRequest.Action.SKIP) {
+                skipped++;
+                continue;
+            }
+            if (item.recipe() == null) {
+                throw new BadRequestException("A recipe is required unless the item is skipped");
+            }
+            if (item.action() == ImportCommitRequest.Action.CREATE) {
+                created.add(insert(owner, item.recipe()));
+                continue;
+            }
+            if (item.targetId() == null) {
+                throw new BadRequestException("Choose which recipe to replace");
+            }
+            Recipe target = require(ownerId, item.targetId());
+            RecipeUpsertRequest merged = item.recipe()
+                    .withPersonalData(target.getPersonalNotes(), target.isFavorite(), target.getImageKey());
+            replaced.add(applyUpdate(target, merged, ownerId));
         }
-        return saved.stream().map(RecipeDetailResponse::from).toList();
+        return new ImportCommitResponse(refs(created), refs(replaced), skipped);
     }
 
     @Transactional
     public RecipeDetailResponse update(Long ownerId, Long recipeId, RecipeUpsertRequest request) {
-        Recipe recipe = require(ownerId, recipeId);
+        return RecipeDetailResponse.from(applyUpdate(require(ownerId, recipeId), request, ownerId));
+    }
 
+    private Recipe applyUpdate(Recipe recipe, RecipeUpsertRequest request, Long ownerId) {
         String previousImageKey = recipe.getImageKey();
         apply(recipe, request, ownerId);
         if (previousImageKey != null && !previousImageKey.equals(recipe.getImageKey())) {
             imageStorage.deleteAfterCommit(previousImageKey);
         }
         // Flush so newly added ingredients get their ids before we read them for step.usedIngredientIds.
-        return RecipeDetailResponse.from(recipeRepository.saveAndFlush(recipe));
+        return recipeRepository.saveAndFlush(recipe);
+    }
+
+    private static List<ImportCommitResponse.RecipeRef> refs(List<Recipe> recipes) {
+        return recipes.stream().map(recipe -> new ImportCommitResponse.RecipeRef(recipe.getId(), recipe.getTitle()))
+                .toList();
     }
 
     @Transactional
     public void delete(Long ownerId, Long recipeId) {
         Recipe recipe = require(ownerId, recipeId);
         String imageKey = recipe.getImageKey();
+        // The database cascades the log rows; their photos have to be collected before they disappear.
+        List<String> logImageKeys = cookLogRepository.findImageKeysByRecipeId(recipeId);
         recipeRepository.delete(recipe);
         imageStorage.deleteAfterCommit(imageKey);
+        logImageKeys.forEach(imageStorage::deleteAfterCommit);
     }
 
     @Transactional
     public RecipeDetailResponse setFavorite(Long ownerId, Long recipeId, boolean favorite) {
         Recipe recipe = require(ownerId, recipeId);
         recipe.setFavorite(favorite);
+        return RecipeDetailResponse.from(recipe);
+    }
+
+    @Transactional
+    public RecipeDetailResponse setWantToCook(Long ownerId, Long recipeId, boolean wantToCook) {
+        Recipe recipe = require(ownerId, recipeId);
+        recipe.setWantToCook(wantToCook);
         return RecipeDetailResponse.from(recipe);
     }
 
@@ -267,6 +318,7 @@ public class RecipeService {
             step.setInstruction(input.instruction().trim());
             step.setDurationSeconds(input.durationSeconds());
             step.setTemperatureC(input.temperatureC());
+            step.setVideoSeconds(input.videoSeconds());
             step.setImageUrl(blankToNull(input.imageUrl()));
 
             step.getUsedIngredients().clear();

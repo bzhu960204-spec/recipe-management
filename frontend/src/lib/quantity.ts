@@ -1,3 +1,5 @@
+import { convertRange, formatDecimal, type UnitSystem } from './units';
+
 const GLYPHS: Record<string, string> = {
   '1/2': '½',
   '1/3': '⅓',
@@ -58,14 +60,16 @@ export interface ScalableAmount {
   quantityMin: number | null | undefined;
   quantityMax: number | null | undefined;
   unit: string | null | undefined;
+  canonicalUnit?: string | null;
   scalable: boolean;
 }
 
 /**
  * Produces the amount text for one ingredient at the current serving count.
  * Non-scalable entries ("salt to taste") keep their original amount on purpose.
+ * In the metric system, weights and volumes with a fixed ratio are converted ("≈240 ml").
  */
-export function formatAmount(amount: ScalableAmount, factor: number): string {
+export function formatAmount(amount: ScalableAmount, factor: number, system: UnitSystem = 'original'): string {
   const applied = amount.scalable ? factor : 1;
 
   // Loose null checks on purpose: the API omits null fields, so these arrive as undefined.
@@ -73,8 +77,27 @@ export function formatAmount(amount: ScalableAmount, factor: number): string {
   const max = amount.quantityMax == null ? null : amount.quantityMax * applied;
 
   if (min === null) return '';
+
+  const converted = convertRange(min, max, amount.canonicalUnit, system);
+  if (converted) {
+    const [low, high] = converted;
+    const format = low.approximate ? formatDecimal : formatQuantity;
+    const range = high === null ? format(low.value) : `${format(low.value)}–${format(high.value)}`;
+    return `${low.approximate ? '≈' : ''}${range} ${low.unit}`;
+  }
+
   const range = max === null ? formatQuantity(min) : `${formatQuantity(min)}–${formatQuantity(max)}`;
   return amount.unit ? `${range} ${amount.unit}` : range;
+}
+
+/** Servings that make `have` of an ingredient that needs `quantityMin` at `baseServings` (U4.3). */
+export function servingsForAmount(baseServings: number, quantityMin: number, have: number): number {
+  return (baseServings * have) / quantityMin;
+}
+
+/** Whole servings as-is; fractional ones (from "I have 300 g") with one decimal: "4.8". */
+export function formatServings(servings: number): string {
+  return String(Math.round(servings * 10) / 10);
 }
 
 export function formatDuration(totalSeconds: number | null | undefined): string {

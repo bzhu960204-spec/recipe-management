@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/primitives';
 import { ApiError } from '@/lib/api';
 import { detailToUpsert, emptyRecipeUpsert } from '@/lib/recipeUpsert';
 import type { RecipeUpsert } from '@/lib/types';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { RecipeForm } from './RecipeForm';
 import { useCreateRecipe, useRecipe, useUpdateRecipe } from './queries';
 
@@ -16,6 +17,7 @@ export function RecipeEditorPage() {
   const { data: recipe, isLoading } = useRecipe(recipeId);
   const create = useCreateRecipe();
   const update = useUpdateRecipe();
+  useDocumentTitle(recipeId === undefined ? 'New recipe' : recipe ? `Edit ${recipe.title}` : null);
 
   const mutation = recipeId === undefined ? create : update;
   const error = mutation.error instanceof ApiError ? mutation.error.message : null;

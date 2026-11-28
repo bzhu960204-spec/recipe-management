@@ -48,6 +48,7 @@ step = {
   "section":         string groups steps into phases: "Prep", "腌制"
   "durationSeconds": number
   "temperature":     { "value": number, "unit": "C" | "F" }
+  "videoTimestamp":  string where this step starts in the video, "2:15" or "1:02:03"
   "uses":            [string] the "ref" values this step consumes
 }
 ```
@@ -72,7 +73,9 @@ step = {
 
 ## Reading a video transcript
 
-- Drop every timestamp and all greetings, sign-offs and channel chatter.
+- Keep timestamps out of the step text, but when the transcript has them, record the time
+  each step starts in `videoTimestamp` (`"2:15"`, `"1:02:03"`). Leave it out otherwise.
+  Drop all greetings, sign-offs and channel chatter.
 - Turn narration into imperative instructions: "我们来炸鱼柳" is not a step; "把鱼柳下锅炸"
   is. Merge the presenter's asides into `note` on the step's ingredient, or into `notes`.
 - Collect ingredients mentioned anywhere in the transcript, including ones only named

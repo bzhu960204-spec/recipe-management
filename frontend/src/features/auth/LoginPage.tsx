@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ChefHat } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Card } from '@/components/ui/primitives';
 import { ApiError } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 
 export function LoginPage() {
+  useDocumentTitle('Sign in');
   const navigate = useNavigate();
   const location = useLocation();
   const { login, status } = useAuthStore();
@@ -16,6 +19,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   if (status === 'authenticated') return <Navigate to="/recipes" replace />;
 
@@ -29,6 +33,9 @@ export function LoginPage() {
       navigate(from ?? '/recipes', { replace: true });
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Could not sign in');
+      // Most failures are a mistyped password: put the cursor back there, text selected for retyping.
+      passwordRef.current?.focus();
+      passwordRef.current?.select();
     } finally {
       setBusy(false);
     }
@@ -51,19 +58,34 @@ export function LoginPage() {
           <Input
             autoFocus
             autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-label="Username"
             placeholder="Username"
             value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setError(null);
+            }}
           />
-          <Input
-            type="password"
+          <PasswordInput
+            ref={passwordRef}
             autoComplete="current-password"
+            aria-label="Password"
+            aria-invalid={error !== null}
             placeholder="Password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError(null);
+            }}
           />
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
 
           <Button type="submit" variant="primary" className="w-full" disabled={busy || !username || !password}>
             {busy ? 'Signing in…' : 'Sign in'}

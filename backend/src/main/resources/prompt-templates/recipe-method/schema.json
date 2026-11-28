@@ -21,6 +21,11 @@
         "section": { "type": "string", "maxLength": 120 },
         "durationSeconds": { "type": "integer", "minimum": 0 },
         "temperatureC": { "type": "number", "description": "Temperature in Celsius." },
+        "videoTimestamp": {
+          "type": "string",
+          "pattern": "^\\d{1,2}(:\\d{2}){1,2}$",
+          "description": "Where this step starts in the source video, e.g. \"2:15\"."
+        },
         "uses": {
           "type": "array",
           "items": { "type": "string" },

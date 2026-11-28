@@ -35,6 +35,12 @@ public record RecipeUpsertRequest(
         /** Set by the importer so the original document survives future schema changes. */
         String importPayload) {
 
+    /** Same content with the cook's own fields swapped in; used when an import overwrites a recipe. */
+    public RecipeUpsertRequest withPersonalData(String personalNotes, Boolean isFavorite, String uploadedImageKey) {
+        return new RecipeUpsertRequest(title, description, source, imageUrl, uploadedImageKey, servings, times,
+                difficulty, isFavorite, personalNotes, tips, category, ingredients, steps, importPayload);
+    }
+
     public record SourceInput(
             @Size(max = 2048) String url,
             @Size(max = 255) String name,
@@ -71,6 +77,8 @@ public record RecipeUpsertRequest(
             @NotBlank @JsonAlias("text") String instruction,
             @PositiveOrZero Integer durationSeconds,
             BigDecimal temperatureC,
+            /** Where the step starts in the source video, in seconds. */
+            @PositiveOrZero Integer videoSeconds,
             @Size(max = 2048) String imageUrl,
             /** Ingredient {@code ref} values this step consumes. */
             List<String> uses) {

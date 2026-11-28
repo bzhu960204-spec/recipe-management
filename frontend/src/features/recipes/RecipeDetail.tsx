@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
+  Bookmark,
   ChefHat,
   Clock,
   ExternalLink,
@@ -21,14 +22,17 @@ import { confirmAction } from '@/lib/confirm';
 import { ImageDropZone } from '@/components/ImageDropZone';
 import { toast } from 'sonner';
 import { imageSrc } from '@/lib/api';
-import { isYouTubeUrl } from '@/lib/youtube';
+import { isYouTubeUrl, youTubeVideoId } from '@/lib/youtube';
 import { formatMinutes, scaleFactor } from '@/lib/quantity';
 import {
   currentIndex,
   hasStepProgress,
+  resetServings,
+  scaleToIngredient,
   setServings as setCookServings,
   toggleIngredient as toggleCookIngredient,
 } from '@/lib/cookSession';
+import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { cn } from '@/lib/utils';
 import { StepCard } from '@/features/cook/StepCard';
 import { clearCookSession, useCookSession } from '@/features/cook/useCookSession';
@@ -39,49 +43,39 @@ import {
   useRecipe,
   useRecipeImageFromSource,
   useRemoveRecipeImage,
-  useSaveNotes,
   useToggleFavorite,
+  useToggleWantToCook,
   useUploadRecipeImage,
 } from './queries';
+import { CookLogSection } from '@/features/cooklog/CookLogSection';
+import { useCookLogs } from '@/features/cooklog/queries';
+import { cookedTimes, formatCookedOn, stars } from '@/lib/cookLog';
+import { useNotesAutoSave } from './useNotesAutoSave';
+import { VideoEmbed, type VideoEmbedHandle } from './VideoEmbed';
 
 export function RecipeDetail({ id }: { id: number }) {
   const navigate = useNavigate();
   const { data: recipe, isLoading } = useRecipe(id);
   const toggleFavorite = useToggleFavorite();
-  const saveNotes = useSaveNotes();
+  const toggleWantToCook = useToggleWantToCook();
+  // Shares the query (and cache) with the Cooking log section below.
+  const { data: cookLogs } = useCookLogs(id);
+  const lastRating = cookLogs?.[0]?.rating ?? null;
   const deleteRecipe = useDeleteRecipe();
   const uploadImage = useUploadRecipeImage();
   const removeImage = useRemoveRecipeImage();
   const imageFromSource = useRecipeImageFromSource();
 
-  const [notes, setNotes] = useState('');
-  const initializedFor = useRef<number | null>(null);
-  const notesRef = useRef<HTMLTextAreaElement>(null);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { notes, setNotes, status: notesStatus, retry: retryNotes } = useNotesAutoSave(id, recipe);
+  const video = useRef<VideoEmbedHandle>(null);
+  useDocumentTitle(recipe?.id === id ? recipe.title : null);
 
   // Ticked ingredients and the chosen servings live in the cook session shared with Cook Mode (U5.1).
   const { session: cookSession, update: updateCook, clear: clearCook } = useCookSession(recipe);
   const servings = cookSession?.servings ?? (recipe?.baseServings ? Math.round(recipe.baseServings) : 1);
   const checked = useMemo(() => new Set(cookSession?.checkedIngredientIds ?? []), [cookSession]);
   const cookProgress = hasStepProgress(cookSession) && recipe ? currentIndex(cookSession!, recipe) + 1 : null;
-
-  // Seed the notes once per recipe. Re-running on every refetch (e.g. after toggling favourite)
-  // would throw away notes still being typed.
-  useEffect(() => {
-    if (!recipe || initializedFor.current === recipe.id) return;
-    initializedFor.current = recipe.id;
-    setNotes(recipe.personalNotes ?? '');
-  }, [recipe]);
-
-  // Cook Mode's "Write a note" lands here with ?focus=notes.
-  useEffect(() => {
-    if (!recipe || searchParams.get('focus') !== 'notes') return;
-    notesRef.current?.focus();
-    notesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const next = new URLSearchParams(searchParams);
-    next.delete('focus');
-    setSearchParams(next, { replace: true });
-  }, [recipe, searchParams, setSearchParams]);
+  const videoId = youTubeVideoId(recipe?.sourceUrl);
 
   const factor = useMemo(() => scaleFactor(recipe?.baseServings ?? null, servings), [recipe?.baseServings, servings]);
   const ingredientsById = useMemo(
@@ -149,6 +143,15 @@ export function RecipeDetail({ id }: { id: number }) {
                 <Star className={cn(recipe.favorite && 'fill-current')} />
               </Button>
               <Button
+                variant={recipe.wantToCook ? 'primary' : 'outline'}
+                size="icon"
+                aria-label={recipe.wantToCook ? 'Remove from Want to cook' : 'Add to Want to cook'}
+                title="Want to cook"
+                onClick={() => toggleWantToCook.mutate({ id: recipe.id, wantToCook: !recipe.wantToCook })}
+              >
+                <Bookmark className={cn(recipe.wantToCook && 'fill-current')} />
+              </Button>
+              <Button
                 variant="outline"
                 size="icon"
                 aria-label="Export recipe"
@@ -210,6 +213,17 @@ export function RecipeDetail({ id }: { id: number }) {
         )}
         <h1 className="text-3xl font-bold leading-tight">{recipe.title}</h1>
         {recipe.description && <p className="mt-2 text-muted-foreground">{recipe.description}</p>}
+        {recipe.cookCount > 0 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {cookedTimes(recipe.cookCount)}
+            {recipe.lastCookedOn && ` · last ${formatCookedOn(recipe.lastCookedOn)}`}
+            {lastRating ? (
+              <span className="ml-1.5 text-primary" aria-label={`last rated ${lastRating} of 5 stars`}>
+                {stars(lastRating)}
+              </span>
+            ) : null}
+          </p>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-1.5">
           {recipe.totalMinutes ? (
             <Chip>
@@ -254,6 +268,11 @@ export function RecipeDetail({ id }: { id: number }) {
             </div>
           )}
         </div>
+        {videoId && (
+          <div className="mt-6">
+            <VideoEmbed ref={video} videoId={videoId} poster={recipe.imageKey ? imageSrc(recipe.imageKey) : null} />
+          </div>
+        )}
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,320px)_1fr]">
           <IngredientPanel
             ingredients={recipe.ingredients}
@@ -262,6 +281,9 @@ export function RecipeDetail({ id }: { id: number }) {
             servingUnit={recipe.servingUnit}
             factor={factor}
             onServingsChange={(value) => updateCook((s, at) => setCookServings(s, value, at))}
+            scaledBy={cookSession?.scaledBy}
+            onScaleTo={(value, scaledBy) => updateCook((s, at) => scaleToIngredient(s, value, scaledBy, at))}
+            onResetServings={() => updateCook((s, at) => resetServings(s, at))}
             checked={checked}
             onToggle={(ingredientId) => updateCook((s, at) => toggleCookIngredient(s, ingredientId, at))}
           />
@@ -276,7 +298,14 @@ export function RecipeDetail({ id }: { id: number }) {
                       {step.section}
                     </p>
                   )}
-                  <StepCard step={step} index={index} ingredientsById={ingredientsById} factor={factor} mode="read" />
+                  <StepCard
+                    step={step}
+                    index={index}
+                    ingredientsById={ingredientsById}
+                    factor={factor}
+                    mode="read"
+                    onVideo={videoId ? (seconds) => video.current?.seekTo(seconds) : undefined}
+                  />
                 </li>
               ))}
             </ol>
@@ -290,22 +319,27 @@ export function RecipeDetail({ id }: { id: number }) {
             </p>
           </section>
         )}
+        <CookLogSection recipeId={recipe.id} servings={recipe.baseServings ? servings : null} />
         <section className="mt-10">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">My notes</h2>
+          <p className="mb-2 text-xs text-muted-foreground">
+            What holds every time you cook it. For how one particular time went, log a cook above.
+          </p>
           <Textarea
-            ref={notesRef}
             rows={3}
             placeholder="What you changed, what to do differently next time…"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            onBlur={() =>
-              notes !== (recipe.personalNotes ?? '') &&
-              saveNotes.mutate(
-                { id: recipe.id, notes },
-                { onError: () => toast.error('Could not save your notes. Please try again.') },
-              )
-            }
           />
+          <p className="mt-1 h-4 text-xs text-muted-foreground" aria-live="polite">
+            {notesStatus === 'saving' && 'Saving…'}
+            {notesStatus === 'saved' && 'Saved'}
+            {notesStatus === 'error' && (
+              <button type="button" className="text-destructive underline" onClick={retryNotes}>
+                Couldn't save · click to retry
+              </button>
+            )}
+          </p>
         </section>
         <div className="mt-10 border-t border-border pt-4">
           <Button

@@ -50,12 +50,16 @@ public class RecipeController {
             @RequestParam(required = false) Boolean favorite,
             @RequestParam(required = false) Difficulty difficulty,
             @RequestParam(required = false) Integer maxMinutes,
+            @RequestParam(required = false) Boolean wantToCook,
+            @RequestParam(required = false) Boolean neverCooked,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size,
             @RequestParam(defaultValue = "updatedAt,desc") String sort) {
 
+        RecipeService.SearchFilters filters = new RecipeService.SearchFilters(
+                q, category, favorite, difficulty, maxMinutes, wantToCook, neverCooked);
         return recipeService.search(
-                CurrentUser.requireId(), q, category, favorite, difficulty, maxMinutes,
+                CurrentUser.requireId(), filters,
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE), parseSort(sort)));
     }
 
@@ -84,6 +88,11 @@ public class RecipeController {
     @PutMapping("/{id}/favorite")
     public RecipeDetailResponse setFavorite(@PathVariable Long id, @RequestBody FavoriteRequest request) {
         return recipeService.setFavorite(CurrentUser.requireId(), id, request.favorite());
+    }
+
+    @PutMapping("/{id}/want-to-cook")
+    public RecipeDetailResponse setWantToCook(@PathVariable Long id, @RequestBody WantToCookRequest request) {
+        return recipeService.setWantToCook(CurrentUser.requireId(), id, request.wantToCook());
     }
 
     @PutMapping("/{id}/notes")
@@ -116,17 +125,22 @@ public class RecipeController {
     private Sort parseSort(String sort) {
         String[] parts = sort.split(",", 2);
         String property = switch (parts[0]) {
-            case "title", "totalMinutes", "createdAt" -> parts[0];
+            case "title", "totalMinutes", "createdAt", "lastCookedOn", "cookCount" -> parts[0];
             default -> "updatedAt";
         };
         Sort.Direction direction = parts.length > 1 && parts[1].equalsIgnoreCase("asc")
                 ? Sort.Direction.ASC
                 : Sort.Direction.DESC;
         // NULLs (e.g. recipes without a time) sort last via hibernate.order_by.default_null_ordering.
-        return Sort.by(direction, property);
+        // The tie-break keeps pages stable when many rows share a value (every never-cooked recipe has 0).
+        Sort primary = Sort.by(direction, property);
+        return property.equals("updatedAt") ? primary : primary.and(Sort.by(Sort.Direction.DESC, "updatedAt"));
     }
 
     public record FavoriteRequest(boolean favorite) {
+    }
+
+    public record WantToCookRequest(boolean wantToCook) {
     }
 
     public record NotesRequest(String notes) {

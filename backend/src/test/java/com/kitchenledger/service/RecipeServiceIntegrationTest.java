@@ -2,19 +2,28 @@ package com.kitchenledger.service;
 
 import com.kitchenledger.IntegrationTestSupport;
 import com.kitchenledger.repository.RecipeRepository;
+import com.kitchenledger.web.dto.ImportCommitRequest;
+import com.kitchenledger.web.dto.ImportCommitResponse;
 import com.kitchenledger.web.dto.IngredientResponse;
 import com.kitchenledger.web.dto.RecipeDetailResponse;
 import com.kitchenledger.web.dto.RecipeSummaryResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
 import com.kitchenledger.web.dto.RecipeUpsertRequest.IngredientInput;
 import com.kitchenledger.web.dto.RecipeUpsertRequest.StepInput;
+import com.kitchenledger.web.dto.StepResponse;
+import db.migration.V12__backfill_canonical_units;
+import org.flywaydb.core.api.configuration.Configuration;
+import org.flywaydb.core.api.migration.Context;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,12 +37,18 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private RecipeRepository recipeRepository;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private DataSource dataSource;
+
     private static IngredientInput ingredient(String ref, String name) {
         return new IngredientInput(ref, null, BigDecimal.ONE, null, "g", name, null, null, null, null);
     }
 
     private static StepInput step(String text, String... uses) {
-        return new StepInput(null, null, text, null, null, null, List.of(uses));
+        return new StepInput(null, null, text, null, null, null, null, List.of(uses));
     }
 
     private static RecipeUpsertRequest recipe(
@@ -69,16 +84,96 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("a step's video time is stored and returned")
+    void videoSecondsRoundTrip() {
+        RecipeDetailResponse created = recipeService.create(adminId(), recipe("Fish", null, List.of(),
+                List.of(new StepInput(null, null, "Fry", null, null, 135, null, List.of()), step("Serve"))));
+
+        assertThat(created.steps()).extracting(StepResponse::videoSeconds)
+                .containsExactly(135, null);
+    }
+
+    @Test
+    @DisplayName("V12 fills in canonical units for rows saved before the unit was recognised")
+    void backfillsCanonicalUnits() throws Exception {
+        RecipeDetailResponse created = recipeService.create(adminId(), recipe("Batter", null,
+                List.of(new IngredientInput("starch", null, BigDecimal.ONE, null, "杯", "Starch",
+                        null, null, null, null)),
+                List.of()));
+        Long ingredientId = created.ingredients().get(0).id();
+        jdbc.update("UPDATE recipe_ingredients SET canonical_unit = NULL WHERE id = ?", ingredientId);
+
+        try (Connection connection = dataSource.getConnection()) {
+            new V12__backfill_canonical_units().migrate(new Context() {
+                @Override
+                public Configuration getConfiguration() {
+                    return null;
+                }
+
+                @Override
+                public Connection getConnection() {
+                    return connection;
+                }
+            });
+        }
+
+        assertThat(jdbc.queryForObject(
+                "SELECT canonical_unit FROM recipe_ingredients WHERE id = ?", String.class, ingredientId))
+                .isEqualTo("cup");
+    }
+
+    @Test
     @DisplayName("a failing recipe rolls back the whole import batch")
-    void createAllIsAtomic() {
+    void commitImportIsAtomic() {
         Long owner = adminId();
         long before = recipeRepository.count();
         RecipeUpsertRequest good = recipe("Good", null, List.of(ingredient("a", "Apple")), List.of());
         RecipeUpsertRequest tooLong = recipe("Bad", null, List.of(ingredient("b", "x".repeat(300))), List.of());
 
-        assertThatThrownBy(() -> recipeService.createAll(owner, List.of(good, tooLong)))
+        assertThatThrownBy(() -> recipeService.commitImport(owner, List.of(create(good), create(tooLong))))
                 .isInstanceOf(RuntimeException.class);
         assertThat(recipeRepository.count()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("replacing from an import keeps notes, favourite and photo; skipping writes nothing")
+    void commitImportReplaceAndSkip() {
+        Long owner = adminId();
+        RecipeDetailResponse original = recipeService.create(owner, recipe("Fish v1", null,
+                List.of(ingredient("fish", "Fish")), List.of(step("Fry", "fish"))));
+        Long fishId = idOf(original, "fish");
+        recipeService.setNotes(owner, original.id(), "Less salt");
+        recipeService.setFavorite(owner, original.id(), true);
+        recipeService.setImageKey(owner, original.id(), "photo.jpg");
+        long before = recipeRepository.count();
+
+        RecipeUpsertRequest incoming = new RecipeUpsertRequest("Fish v2", null, null, null, null, null, null,
+                null, false, "imported notes", "Cold batter", null,
+                List.of(ingredient("fish", "Cod"), ingredient("flour", "Flour")),
+                List.of(step("Coat", "flour"), step("Fry", "fish")), null);
+
+        ImportCommitResponse result = recipeService.commitImport(owner, List.of(
+                new ImportCommitRequest.Item(incoming, ImportCommitRequest.Action.REPLACE, original.id()),
+                new ImportCommitRequest.Item(recipe("Skipped", null, List.of(), List.of()),
+                        ImportCommitRequest.Action.SKIP, null)));
+
+        assertThat(result.replaced()).extracting(ImportCommitResponse.RecipeRef::id).containsExactly(original.id());
+        assertThat(result.created()).isEmpty();
+        assertThat(result.skipped()).isEqualTo(1);
+        assertThat(recipeRepository.count()).isEqualTo(before);
+
+        RecipeDetailResponse replaced = recipeService.get(owner, original.id());
+        assertThat(replaced.title()).isEqualTo("Fish v2");
+        assertThat(replaced.tips()).isEqualTo("Cold batter");
+        assertThat(replaced.personalNotes()).isEqualTo("Less salt");
+        assertThat(replaced.favorite()).isTrue();
+        assertThat(replaced.imageKey()).isEqualTo("photo.jpg");
+        assertThat(replaced.ingredients()).extracting(IngredientResponse::name).containsExactly("Cod", "Flour");
+        assertThat(idOf(replaced, "fish")).isEqualTo(fishId);
+    }
+
+    private static ImportCommitRequest.Item create(RecipeUpsertRequest recipe) {
+        return new ImportCommitRequest.Item(recipe, ImportCommitRequest.Action.CREATE, null);
     }
 
     @Test
@@ -119,7 +214,7 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
 
         Sort quickest = Sort.by(Sort.Direction.ASC, "totalMinutes");
         List<String> titles = titles(recipeService.search(
-                owner, "Zz", null, null, null, null, PageRequest.of(0, 50, quickest)).getContent());
+                owner, filters("Zz"), PageRequest.of(0, 50, quickest)).getContent());
 
         assertThat(titles).containsExactly("Zz quick", "Zz slow", "Zz untimed");
     }
@@ -131,7 +226,11 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     private List<RecipeSummaryResponse> search(Long owner, String query) {
-        return recipeService.search(owner, query, null, null, null, null, PageRequest.of(0, 50)).getContent();
+        return recipeService.search(owner, filters(query), PageRequest.of(0, 50)).getContent();
+    }
+
+    private static RecipeService.SearchFilters filters(String query) {
+        return new RecipeService.SearchFilters(query, null, null, null, null, null, null);
     }
 
     private static List<String> titles(List<RecipeSummaryResponse> results) {

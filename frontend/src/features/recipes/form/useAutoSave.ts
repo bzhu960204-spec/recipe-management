@@ -69,6 +69,26 @@ export function useAutoSave(
     void runAutoSave();
   }, [runAutoSave]);
 
+  // U8.3: closing or reloading the tab while an edit is unsaved (or still saving) asks first.
+  // In-app navigation needs no prompt: unmounting flushes the edit (below).
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!onAutoSaveRef.current) return;
+      const current = draftRef.current;
+      const dirty = JSON.stringify(toUpsert(current)) !== lastSavedRef.current;
+      if (!dirty && !savingRef.current) return;
+      if (dirty && current.title.trim()) {
+        // Start saving now, so it is done if the cook chooses to stay.
+        clearTimeout(timerRef.current);
+        void runAutoSave();
+      }
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [runAutoSave]);
+
   useEffect(() => {
     return () => {
       mountedRef.current = false;

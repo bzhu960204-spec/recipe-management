@@ -1,6 +1,6 @@
 # 设计：详情页增强
 
-[← 返回索引](../README.md) · 对应条目：[U4.2–U4.6](../02-usability.md#24-详情阅读)、[U8.3](../02-usability.md#28-编辑体验) · 状态：**已确认（2026-11-28），待实施**（决策见第 7 节）
+[← 返回索引](../README.md) · 对应条目：[U4.2–U4.6](../02-usability.md#24-详情阅读)、[U8.3](../02-usability.md#28-编辑体验) · 状态：**已实施（2026-11-28）**，实施记录见第 8 节（决策见第 7 节）
 
 U4.1（Method 区显示用量、时长、温度和分组）和 U5.1（配料勾选持久化）已经纳入 [Cook Mode 2.0](./cook-mode-v2.md)：详情页复用 `StepCard`，并与 Cook Mode 共用烹饪会话。本文不再重复。
 
@@ -91,3 +91,47 @@ U4.1（Method 区显示用量、时长、温度和分组）和 U5.1（配料勾�
 | D1 | 是否在数据模型和提示词中加入步骤的视频时间（`videoSeconds`） | 加入（需要一个迁移，并刷新内置模板） |
 | D2 | 单位换算提供哪些模式 | 只提供"原单位 / 公制"两种，不做"转成美制" |
 | D3 | 中文"杯"的换算基准 | 240 ml，并标注 ≈ |
+
+## 8. 实施记录（2026-11-28）
+
+**代码位置**：
+- 后端：`V11__step_video_seconds.sql`（新增列，并刷新未改过的内置模板）、`V12__backfill_canonical_units.java`（见下表）、`RecipeStep.videoSeconds`、`ImportService.readVideoSeconds`；内置模板 `recipe-extraction`（schema、example、prompt.md）和 `recipe-method`（schema）加入 `videoTimestamp`。
+- 前端：`lib/units.ts`（换算）、`lib/youtube.ts`（时间戳解析、嵌入和跳转链接）、`lib/useDocumentTitle.ts`、`stores/units.ts`（`kl.units`）、`features/recipes/VideoEmbed.tsx`、`features/recipes/useNotesAutoSave.ts`；`IngredientPanel`、`StepCard`、`RecipeDetail`、`CookModePage`、编辑器的 Method 页签和 `useAutoSave` 相应修改。`cookSession` 新增 `scaledBy`（仍是 version 1，旧会话可以直接读取）。`useSaveNotes` 已删除，由 `useNotesAutoSave` 替代。
+
+**验证**：
+- 后端 `mvn test` 41 个用例通过。新增的用例覆盖：`videoSeconds` 和两种 `videoTimestamp` 写法的导入，无法识别时给出警告；`videoSeconds` 的保存和读取；V12 回填；内置示例里带有视频时间。
+- 前端 `npm test` 64 个用例通过（新增 `units.test.ts`，并扩充 `cookSession`、`recipeDraft`、`sectionImport` 的用例）；`npm run lint`、`npx tsc -b`、`npm run format:check` 均无问题。
+- 端到端：通过 `AUTO_SERVER` 只读导出真实数据库，在副本上运行生产包（端口 8099），原数据库没有改动。依次验证：
+  - V11、V12 迁移执行成功；内置的"Recipe extraction"模板被重新生成，已包含 `videoTimestamp`。
+  - 公制显示：½ 杯 → ≈120 ml，¼ 小勺 → ≈1.3 ml，2 大勺 → ≈30 ml；g 和计数单位不变；Cook Mode 和复制遵循同一设置。
+  - 输入"我有 300 g 冷冻鱼柳"（原为 500 g）后显示"×0.6"，所有可缩放的用量按比例变化；刷新后仍然保留；点 +1 后提示条消失。点击用量不会勾选这一项配料。Cook Mode 抽屉里以 ml 输入"45 ml 白醋"得到 ×1.5、6 人份，并与详情页同步。
+  - 在编辑器里为 4 个步骤填写视频时间，保存后由接口返回；输入"9:99"时显示格式提示。
+  - 打开详情页时，视频区块不发出任何请求；点"▶ 1:48"后才创建 iframe（带 `start=108`）。第一次测试时 YouTube 不通，8 秒后显示兜底提示；第二次网络可达，播放器正常加载，再点"▶ 1:48"，播放器的 `getCurrentTime()` 由 0 变为 108，说明 postMessage 跳转生效。测试用的内置浏览器缺少视频解码器，所以没能真正播放。
+  - Cook Mode 中点"▶ 5:20"打开 `https://youtu.be/0xoDzScAHs0?t=320`，当前步骤不变。
+  - 笔记：输入后 800ms 显示"Saved"；在另一个标签页输入后**立即关闭**，内容（"少放点盐，油温190"）照样保存到了服务器。
+  - 编辑页：修改后不失焦直接刷新，`beforeunload` 处理函数会拦截（合成事件的 `defaultPrevented` 为 true），并立即开始保存，刷新后修改仍在。
+  - 标签页标题：`Recipes`、`炸鱼柳`、`Edit 炸鱼柳`、`New recipe`、`1/8 炸鱼柳`、`Import`、`Templates`、`Settings` 后面都带 `· Kitchen Ledger`。
+
+**与设计不同的地方**：
+
+| 设计 | 实际做法 | 原因 |
+|---|---|---|
+| §1.1 封面用 `i.ytimg.com` 缩略图或已上传的封面 | 只用**已上传**的封面；没有时显示深色占位和播放按钮 | 验收要求"打开详情页不请求 YouTube"，缩略图本身就是对 YouTube 的请求。注意：页面顶部的大图如果是导入时带来的 `img.youtube.com` 地址，仍会照常加载，这是原有的封面行为，与视频区块无关 |
+| §1.1 视频区块放在"Method 区上方" | 放在配料和步骤两栏的**上方**，占满整行；点步骤上的时间标签时，先把播放器滚动到视野内再跳转 | 宽屏时 Method 栏较窄，放在整行宽度上更好看；步骤很长时，点击后能看到播放器 |
+| §1.1 "8 秒内没有加载完成" | 用"播放器是否回应 postMessage"判断是否加载成功（页面持续发送 `listening`，直到播放器回应）；兜底链接带上最后一次请求的时间 | iframe 的 `load` 事件在网络出错时也会触发，无法用来判断 |
+| §1.2 导入接受 `videoSeconds` 或 `"2:15"` / `"1:02:03"` | 额外接受纯秒数字符串 `"135"`；无法识别时整体导入给出警告，编辑器里的 Method JSON 导入则直接报错 | 与 YouTube 的 `t=135` 写法一致；两种导入原本就分别采用"警告"和"报错"的处理方式 |
+| §1.2 修改"Recipe extraction"提示词 | 同时修改 `schema.json` 中的字段说明和 `prompt.md`，`recipe-method` 模板也加入了 `videoTimestamp` | `prompt.md` 并不会被程序读取，用户复制给 LLM 的是模板里的 schema 和示例，所以说明要写在 schema 里 |
+| §2 "弹出一个小浮层" | 在这一行下面**展开一个行内小表单**（"I have [ ] g 冷冻鱼柳 [Scale]"），Esc 关闭 | 在 Cook Mode 的底部抽屉里，浮层容易被遮挡或超出屏幕；行内表单在触屏上更稳定 |
+| §2 份量"可以有一位小数" | 会话里保存**未取整**的份量，只在显示时保留一位小数；"−"按钮在份量减 1 后会小于 1 时禁用 | 如果保存取整后的份量，作为基准的配料会显示成 319 g 而不是输入的 310 g |
+| §2 提示条 | 提示条的内容（哪一个配料、输入的数量和单位）保存在会话的 `scaledBy` 中；±1、×½/×1/×2 会清除它，"Reset"恢复到原始份量 | 刷新后提示条和份量一起保留；手动改了份量，"按某配料换算"就不再成立 |
+| §3 g、kg、ml、l"不变" | 这些单位不加 ≈，也不取整，仍按原来的分数格式显示，只是 ≥1000 时转为 kg 或 l。只有当菜谱里有需要换算的单位时，才显示"Original / Metric"切换 | 原本就是公制的数值是精确的；对全是克的菜谱，这个切换没有意义 |
+| §3（设计未提） | 新增 **V12 迁移**，为 `canonical_unit` 为空但单位能识别的配料回填标准单位 | 端到端验证时发现，真实数据里的"杯、大勺、小勺"是在阶段一 U2.3 之前保存的，`canonical_unit` 为空，不回填的话换算不起作用（标准单位只在保存时计算） |
+| §4 关闭页面时用 `pagehide` 发送 | 每次保存都使用 `keepalive`（请求体超过约 60KB 时退回普通请求）；除 `pagehide` 外，标签页进入后台（`visibilitychange` 变为 hidden）时也会立即保存；保存前先更新本地缓存 | 手机上切到别的 App 后页面可能直接被回收，不一定触发 `pagehide`；先更新缓存，切换菜谱后再回来时显示的是新内容 |
+| §4 编辑页离开提醒 | 提醒的同时立即开始保存 | 如果用户选择留下，修改已经在保存了；如果用户坚持离开，请求也很可能已经发出 |
+| §5 Cook Mode 标题 | 保留 Cook Mode 原有的标题逻辑（已经是 `3/8 炸鱼柳 · Kitchen Ledger`，到时会闪烁），没有改用新的 hook；登录页为 `Sign in`，新建页为 `New recipe` | 已经满足设计，没必要再改 |
+| 界面文案 | 设计中的中文文案在界面上用英文（如 "I have"、"Saving… / Saved / Couldn't save · click to retry"） | 与应用现有界面的语言保持一致 |
+
+**还需要你确认**：
+- 在网络正常、有视频解码能力的浏览器里，点击步骤上的时间标签后，视频能从对应位置开始播放（跳转命令已经在播放器 API 层面验证过）。
+- 真实浏览器在编辑页刷新时会弹出"离开此网站？"的提示（自动化浏览器不会显示这个原生弹窗）。
+- 开发服务需要**重启**才会执行 V11、V12 迁移，并加载新的后端代码。
