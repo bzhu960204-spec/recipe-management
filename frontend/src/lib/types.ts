@@ -182,6 +182,20 @@ export interface CookLog {
   updatedAt: string;
 }
 
+/** One log from `GET /api/cooks`, across all recipes, with what the stats page shows of its recipe. */
+export interface CookLogEntry {
+  id: number;
+  recipeId: number;
+  recipeTitle: string;
+  recipeImageKey?: string | null;
+  recipeImageUrl?: string | null;
+  categoryId?: number | null;
+  categoryName?: string | null;
+  cookedOn: string;
+  rating?: number | null;
+  servings?: number | null;
+}
+
 export interface CookLogInput {
   cookedOn: string;
   rating: number | null;

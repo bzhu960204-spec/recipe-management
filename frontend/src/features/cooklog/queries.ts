@@ -18,6 +18,7 @@ function useInvalidateCookData() {
     void client.invalidateQueries({ queryKey: logsKey(recipeId) });
     void client.invalidateQueries({ queryKey: ['recipe', recipeId] });
     void client.invalidateQueries({ queryKey: ['recipes'] });
+    void client.invalidateQueries({ queryKey: ['cooks'] });
   };
 }
 

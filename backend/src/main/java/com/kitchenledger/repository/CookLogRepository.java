@@ -19,7 +19,7 @@ public interface CookLogRepository extends JpaRepository<CookLog, Long> {
     List<String> findImageKeysByRecipeId(@Param("recipeId") Long recipeId);
 
     @Query("""
-            select c from CookLog c join fetch c.recipe r
+            select c from CookLog c join fetch c.recipe r left join fetch r.category
             where r.owner.id = :ownerId and c.cookedOn between :from and :to
             order by c.cookedOn desc, c.id desc""")
     List<CookLog> findByOwnerBetween(

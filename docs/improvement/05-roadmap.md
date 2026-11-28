@@ -71,7 +71,7 @@
 **4. 做菜记录**：[designs/cooking-log.md](./designs/cooking-log.md)（✅ 已实施，实施记录见设计文档第 9 节）
 - [x] U7.1 做菜记录（含照片，接入 Cook Mode 收尾页）
 - [x] U7.2 想做清单
-- [x] U7.3 统计数据接口（界面以后再做）
+- [x] U7.3 统计数据接口（界面已在"后续"第 2 项实现，见 [cooking-stats](./designs/cooking-stats.md)）
 
 **5. 查找与分类**：[designs/discovery.md](./designs/discovery.md)（✅ 已实施，实施记录见设计文档第 9 节）
 - [x] U3.8 分类管理（改名、合并、拖拽排序，适配触屏）
@@ -111,8 +111,10 @@
 **1. 自动获取 YouTube 字幕**：[designs/youtube-subtitles.md](./designs/youtube-subtitles.md)（✅ 已实施，实施记录见设计文档第 9 节；已用真实的 yt-dlp 和 YouTube 验证，接真实 LLM 的完整流程还需要你确认）
 - [x] 填入 YouTube 链接后一键获取字幕（带时间戳），再用内置 LLM 抽取
 
+**2. 做菜统计**：[designs/cooking-stats.md](./designs/cooking-stats.md)（✅ 已实施，实施记录见设计文档第 9 节）
+- [x] 统计界面：做菜次数、常做的菜、评分趋势、按分类、好久没做（U7.3 的界面部分，数据来自已有的 `GET /api/cooks`，不需要迁移）
+
 **其他候选（还没有设计文档）**
-- [ ] 统计界面：做菜次数、常做的菜、评分趋势（U7.3 的接口已经有了）
 - [ ] 周计划按天汇总热量；列表按热量筛选（决策 N3 当时推迟了）
 - [ ] 离线缓存（PWA service worker；U9.4 的后半部分）
 - [ ] U8.4 编辑历史（P3，待定）

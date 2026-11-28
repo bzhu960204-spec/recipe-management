@@ -19,6 +19,7 @@ const RecipeEditorPage = lazy(() =>
 );
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const ShoppingPage = lazy(() => import('@/features/shopping/ShoppingPage').then((m) => ({ default: m.ShoppingPage })));
+const StatsPage = lazy(() => import('@/features/stats/StatsPage').then((m) => ({ default: m.StatsPage })));
 const TemplatesPage = lazy(() =>
   import('@/features/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })),
 );
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="/import" element={<ImportPage />} />
           <Route path="/templates" element={<TemplatesPage />} />
           <Route path="/plan" element={<PlanPage />} />
+          <Route path="/stats" element={<StatsPage />} />
           <Route path="/shopping" element={<ShoppingPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>

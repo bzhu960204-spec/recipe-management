@@ -1,6 +1,15 @@
 import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { BookOpen, CalendarDays, ChefHat, Download, FileCode2, Settings, ShoppingCart } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarDays,
+  ChartColumn,
+  ChefHat,
+  Download,
+  FileCode2,
+  Settings,
+  ShoppingCart,
+} from 'lucide-react';
 import { PageFallback } from '@/components/PageFallback';
 import { cn } from '@/lib/utils';
 import { ThemeMenu } from '@/components/ThemeMenu';
@@ -15,6 +24,7 @@ const NAV_ITEMS = [
   { to: '/import', label: 'Import', icon: Download },
   { to: '/templates', label: 'Templates', icon: FileCode2 },
   { to: '/plan', label: 'Plan', icon: CalendarDays },
+  { to: '/stats', label: 'Stats', icon: ChartColumn },
   { to: '/shopping', label: 'Shopping', icon: ShoppingCart },
 ];
 

@@ -136,6 +136,34 @@ class CookLogServiceIntegrationTest extends IntegrationTestSupport {
         assertThat(cookLogRepository.findById(kept)).isEmpty();
     }
 
+    @Test
+    @DisplayName("logs across recipes carry the recipe's category and cover for the stats page")
+    void entriesCarryCategoryAndCover() {
+        Long owner = adminId();
+        String category = "Stats " + UUID.randomUUID().toString().substring(0, 6);
+        Long filed = recipeService.create(owner, new RecipeUpsertRequest("Filed stew", null, null, null,
+                "cover-key.png", null, null, null, null, null, null, category, List.of(), List.of(), null, null)).id();
+        Long loose = recipe(owner, "Loose stew");
+        LocalDate day = TODAY.minusYears(3);
+        cookLogService.create(owner, filed, cooked(day, 4));
+        cookLogService.create(owner, loose, cooked(day, null));
+
+        List<CookLogResponse.Entry> entries = cookLogService.between(owner, day, day);
+
+        assertThat(entries).hasSize(2);
+        CookLogResponse.Entry withCategory = entries.stream()
+                .filter(e -> e.recipeId().equals(filed)).findFirst().orElseThrow();
+        assertThat(withCategory.categoryName()).isEqualTo(category);
+        assertThat(withCategory.categoryId()).isNotNull();
+        assertThat(withCategory.recipeImageKey()).isEqualTo("cover-key.png");
+        assertThat(withCategory.rating()).isEqualTo(4);
+        CookLogResponse.Entry without = entries.stream()
+                .filter(e -> e.recipeId().equals(loose)).findFirst().orElseThrow();
+        assertThat(without.categoryId()).isNull();
+        assertThat(without.categoryName()).isNull();
+        assertThat(without.recipeImageKey()).isNull();
+    }
+
     private List<RecipeSummaryResponse> summaries(
             Long owner, String query, Sort sort, Boolean wantToCook, Boolean neverCooked) {
         RecipeService.SearchFilters filters = new RecipeService.SearchFilters(
