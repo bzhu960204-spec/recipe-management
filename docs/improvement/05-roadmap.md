@@ -104,6 +104,20 @@
 **4. 营养信息**：[designs/nutrition.md](./designs/nutrition.md)（✅ 已实施，实施记录见设计文档第 9 节；估算数值是否靠谱还需要用真实模型确认）
 - [x] 导入 schema 加可选的 `nutrition` 字段，由 LLM 一起抽取；已有菜谱一键估算（V16 新增营养列，并刷新内置模板）
 
+## 后续
+
+候选项按价值排序。每一项先写设计文档，确认后再实施。
+
+**1. 自动获取 YouTube 字幕**：[designs/youtube-subtitles.md](./designs/youtube-subtitles.md)（草稿，待确认第 8 节的 Y1–Y5）
+- [ ] 填入 YouTube 链接后一键获取字幕（带时间戳），再用内置 LLM 抽取
+
+**其他候选（还没有设计文档）**
+- [ ] 统计界面：做菜次数、常做的菜、评分趋势（U7.3 的接口已经有了）
+- [ ] 周计划按天汇总热量；列表按热量筛选（决策 N3 当时推迟了）
+- [ ] 离线缓存（PWA service worker；U9.4 的后半部分）
+- [ ] U8.4 编辑历史（P3，待定）
+- [ ] 升级 Spring Boot，消除 Flyway 对 H2 版本的警告
+
 ---
 
 ## 阶段一实施记录
