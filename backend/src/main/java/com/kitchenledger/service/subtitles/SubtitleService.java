@@ -1,7 +1,8 @@
 package com.kitchenledger.service.subtitles;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.kitchenledger.service.SourceThumbnailService;
 import com.kitchenledger.web.error.BadRequestException;
 import com.kitchenledger.web.error.NotFoundException;
@@ -85,11 +86,11 @@ public class SubtitleService {
             workDir = Files.createTempDirectory("kl-subs-");
             JsonNode info = listTracks(config, videoId, workDir, cancelKey);
             TrackChooser.Track track = TrackChooser.choose(info, config.languages())
-                    .orElseThrow(() -> new UpstreamException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    .orElseThrow(() -> new UpstreamException(HttpStatus.UNPROCESSABLE_CONTENT,
                             "This video has no subtitles. Paste the text by hand instead."));
             List<Json3Transcript.Line> lines = Json3Transcript.lines(download(config, track, workDir, cancelKey));
             if (lines.isEmpty()) {
-                throw new UpstreamException(HttpStatus.UNPROCESSABLE_ENTITY,
+                throw new UpstreamException(HttpStatus.UNPROCESSABLE_CONTENT,
                         "The subtitles of this video are empty. Paste the text by hand instead.");
             }
             String title = text(info, "title");
@@ -98,7 +99,7 @@ public class SubtitleService {
                     track.auto() ? ", automatic" : "", lines.size());
             return new Subtitles(videoId, header(title, channel) + Json3Transcript.format(lines), track.key(),
                     track.label(), track.auto(), title, channel, lines.size());
-        } catch (IOException ex) {
+        } catch (IOException | JacksonException ex) {
             throw new UpstreamException(HttpStatus.BAD_GATEWAY, "Could not read what yt-dlp wrote: " + ex.getMessage());
         } finally {
             busy.remove(ownerId);
@@ -227,7 +228,7 @@ public class SubtitleService {
 
     private static String text(JsonNode node, String key) {
         JsonNode value = node.path(key);
-        return value.isTextual() && !value.asText().isBlank() ? value.asText().trim() : null;
+        return value.isString() && !value.asString().isBlank() ? value.asString().trim() : null;
     }
 
     private static String requestKey(String requestId) {

@@ -1,6 +1,6 @@
 package com.kitchenledger.service.subtitles;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -30,7 +30,7 @@ public final class TrackChooser {
     public static Optional<Track> choose(JsonNode info, List<String> preferred) {
         List<String> uploaded = keys(info.path("subtitles"));
         uploaded.removeIf(key -> key.equals("live_chat"));
-        String spoken = info.path("language").isTextual() ? info.get("language").asText() : null;
+        String spoken = info.path("language").isString() ? info.get("language").asString() : null;
 
         for (String language : preferred) {
             Optional<String> match = match(uploaded, language);
@@ -66,14 +66,14 @@ public final class TrackChooser {
 
     private static Track track(JsonNode info, String key, boolean auto) {
         JsonNode formats = info.path(auto ? "automatic_captions" : "subtitles").path(key);
-        String name = formats.path(0).path("name").asText("");
+        String name = formats.path(0).path("name").asString("");
         return new Track(key, auto, name.isBlank() ? key : name);
     }
 
     private static List<String> keys(JsonNode object) {
         List<String> keys = new ArrayList<>();
         if (object.isObject()) {
-            for (Iterator<String> names = object.fieldNames(); names.hasNext(); ) {
+            for (Iterator<String> names = object.propertyNames().iterator(); names.hasNext(); ) {
                 String key = names.next();
                 if (SAFE_KEY.matcher(key).matches()) {
                     keys.add(key);

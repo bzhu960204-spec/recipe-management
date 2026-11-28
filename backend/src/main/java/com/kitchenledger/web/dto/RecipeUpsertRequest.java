@@ -30,8 +30,8 @@ public record RecipeUpsertRequest(
         /** Advice from the source; distinct from {@code notes}, which are the cook's own. */
         String tips,
         @Size(max = 80) String category,
-        @Valid List<IngredientInput> ingredients,
-        @Valid List<StepInput> steps,
+        List<@Valid IngredientInput> ingredients,
+        List<@Valid StepInput> steps,
         /** Set by the importer so the original document survives future schema changes. */
         String importPayload,
         /** Per serving; null or all-empty clears it. */

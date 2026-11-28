@@ -1,6 +1,6 @@
 package com.kitchenledger.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.kitchenledger.service.ingredient.IngredientParser;
 import com.kitchenledger.web.dto.ImportPreviewResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;

@@ -43,8 +43,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Stream;
 
 @Service
 public class RecipeService {
@@ -93,14 +95,18 @@ public class RecipeService {
         }
 
         Specification<Recipe> toSpecification(Long ownerId) {
-            return Specification.where(RecipeSpecifications.ownedBy(ownerId))
-                    .and(RecipeSpecifications.matchesText(query))
-                    .and(RecipeSpecifications.hasCategorySlug(categorySlug))
-                    .and(RecipeSpecifications.favoriteOnly(favorite))
-                    .and(RecipeSpecifications.hasDifficulty(difficulty))
-                    .and(RecipeSpecifications.maxTotalMinutes(maxMinutes))
-                    .and(RecipeSpecifications.wantToCookOnly(wantToCook))
-                    .and(RecipeSpecifications.neverCookedOnly(neverCooked));
+            // Each factory returns null when its filter is not set; Spring Data 4 rejects null in and().
+            return Specification.allOf(Stream.of(
+                            RecipeSpecifications.ownedBy(ownerId),
+                            RecipeSpecifications.matchesText(query),
+                            RecipeSpecifications.hasCategorySlug(categorySlug),
+                            RecipeSpecifications.favoriteOnly(favorite),
+                            RecipeSpecifications.hasDifficulty(difficulty),
+                            RecipeSpecifications.maxTotalMinutes(maxMinutes),
+                            RecipeSpecifications.wantToCookOnly(wantToCook),
+                            RecipeSpecifications.neverCookedOnly(neverCooked))
+                    .filter(Objects::nonNull)
+                    .toList());
         }
     }
 
@@ -153,7 +159,8 @@ public class RecipeService {
         }
 
         Specification<Recipe> spec = filters.toSpecification(ownerId);
-        Specification<Recipe> fresh = spec.and(RecipeSpecifications.idNotIn(exclude));
+        Specification<Recipe> notExcluded = RecipeSpecifications.idNotIn(exclude);
+        Specification<Recipe> fresh = notExcluded == null ? spec : spec.and(notExcluded);
         long count = recipeRepository.count(fresh);
         if (count == 0) {
             fresh = spec;

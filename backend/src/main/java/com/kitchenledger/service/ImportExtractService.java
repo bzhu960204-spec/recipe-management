@@ -1,9 +1,9 @@
 package com.kitchenledger.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.kitchenledger.service.llm.JsonExtractor;
 import com.kitchenledger.service.llm.LlmClient;
 import com.kitchenledger.service.llm.LlmSettingsService;
@@ -90,7 +90,7 @@ public class ImportExtractService {
         JsonNode root;
         try {
             root = objectMapper.readTree(json);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new UnreadableReplyException(
                     "The model's answer is not valid JSON: " + ex.getOriginalMessage(), snippet);
         }
@@ -125,8 +125,8 @@ public class ImportExtractService {
                 object.put("url", url);
             } else {
                 ObjectNode replacement = recipe.putObject("source");
-                if (source != null && source.isTextual() && !source.asText().trim().startsWith("http")) {
-                    replacement.put("name", source.asText().trim());
+                if (source != null && source.isString() && !source.asString().trim().startsWith("http")) {
+                    replacement.put("name", source.asString().trim());
                 }
                 replacement.put("url", url);
             }
@@ -136,7 +136,7 @@ public class ImportExtractService {
     private String pretty(JsonNode root) {
         try {
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(root);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             return root.toString();
         }
     }

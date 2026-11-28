@@ -3,7 +3,7 @@
 Self-hosted recipe library. Import LLM-extracted recipes, browse them by tag, scale servings for
 shopping, and follow the steps in a distraction-free Cook Mode.
 
-- `backend/` — Spring Boot 3 + Java 17 + H2 (file mode) + Flyway + JWT auth
+- `backend/` — Spring Boot 4 + Java 17 + H2 (file mode) + Flyway + JWT auth
 - `frontend/` — React + Vite + TypeScript + Tailwind + shadcn/ui
 
 ## Prerequisites
@@ -81,3 +81,18 @@ the same disk as the data, so download one now and then and keep it elsewhere.
 
 Before upgrading H2 (its file format changes between major versions), download a backup first; restore it
 after the upgrade if the old file will not open.
+
+### Upgrading to Spring Boot 4 (H2 2.3 → 2.5)
+
+The Spring Boot 4 release opens the existing database file directly and runs any pending migrations; no
+export/import is needed. To be safe the first time:
+
+1. While the old version is still running, download a backup (**Settings → Backup & restore → Download
+   backup**) and keep it outside `backend/data`.
+2. Stop the app (`.\stop-dev.cmd` or `.\stop-prod.cmd`) and make sure no `java.exe` from it is left running.
+3. Copy the whole `backend\data` folder, e.g. to `backend\data-before-boot4`.
+4. Start as usual: `.\start-prod.cmd -Rebuild`, or for development run `mvn.cmd clean` in `backend` once and
+   then `.\start-dev.cmd`.
+
+To go back: stop the app, put the copied folder back as `backend\data` and check out the commit before the
+upgrade. Or, on the new version, restore the zip from step 1 via **Restore from file…**.

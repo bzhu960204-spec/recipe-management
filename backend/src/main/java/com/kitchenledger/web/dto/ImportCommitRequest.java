@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 /** One decision per previewed recipe; the whole batch is saved (or rolled back) together. */
-public record ImportCommitRequest(@NotEmpty @Valid List<Item> items) {
+public record ImportCommitRequest(@NotEmpty List<@Valid Item> items) {
 
     public enum Action {
         CREATE,

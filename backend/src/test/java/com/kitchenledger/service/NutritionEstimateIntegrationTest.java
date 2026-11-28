@@ -1,7 +1,7 @@
 package com.kitchenledger.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.kitchenledger.IntegrationTestSupport;
 import com.kitchenledger.domain.NutritionSource;
 import com.kitchenledger.service.llm.LlmSettingsService;
@@ -118,9 +118,9 @@ class NutritionEstimateIntegrationTest extends IntegrationTestSupport {
         assertThat(recipeService.get(adminId(), recipe.id()).nutrition()).isNull();
 
         JsonNode request = received.get(0);
-        assertThat(request.path("messages").get(0).path("content").asText())
+        assertThat(request.path("messages").get(0).path("content").asString())
                 .isEqualTo(NutritionEstimateService.PROMPT);
-        assertThat(request.path("messages").get(1).path("content").asText())
+        assertThat(request.path("messages").get(1).path("content").asString())
                 .contains("Recipe: Fish fingers", "Serves: 4 servings", "- 500 g cod (cut into fingers)",
                         "- salt (amount not stated)");
 
@@ -138,7 +138,7 @@ class NutritionEstimateIntegrationTest extends IntegrationTestSupport {
         NutritionEstimateService.Estimate estimate = estimates.estimate(adminId(), recipe.id());
 
         assertThat(estimate.nutrition().kcal()).isEqualByComparingTo("2400");
-        assertThat(received.get(0).path("messages").get(1).path("content").asText()).contains("not stated");
+        assertThat(received.get(0).path("messages").get(1).path("content").asString()).contains("not stated");
     }
 
     @Test

@@ -37,6 +37,8 @@ spring:
 
   jackson:
     default-property-inclusion: non_null
+    # Keep the JSON the frontend and exports see exactly as it was under Jackson 2 (Spring Boot 3).
+    use-jackson2-defaults: true
 
 server:
   # 8080 is commonly taken by other local tooling, so the app claims its own port.
@@ -85,3 +87,6 @@ kitchen-ledger:
 logging:
   level:
     com.kitchenledger: INFO
+    # Flyway 12 has only verified H2 up to 2.3.232 and warns on every start about the newer H2 that
+    # Spring Boot 4 ships (2.4+ fixes data-loss bugs in 2.3). Migrations on it are covered by the tests.
+    org.flywaydb.core.internal.database.base.Database: ERROR

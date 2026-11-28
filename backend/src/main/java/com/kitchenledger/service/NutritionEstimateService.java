@@ -1,8 +1,8 @@
 package com.kitchenledger.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.kitchenledger.domain.NutritionSource;
 import com.kitchenledger.service.llm.JsonExtractor;
 import com.kitchenledger.service.llm.LlmClient;
@@ -87,7 +87,7 @@ public class NutritionEstimateService {
         JsonNode root;
         try {
             root = objectMapper.readTree(json);
-        } catch (JsonProcessingException ex) {
+        } catch (JacksonException ex) {
             throw new UnreadableReplyException(
                     "The model's answer is not valid JSON: " + ex.getOriginalMessage(), snippet);
         }

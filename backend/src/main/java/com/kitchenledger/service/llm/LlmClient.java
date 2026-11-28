@@ -1,9 +1,10 @@
 package com.kitchenledger.service.llm;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.kitchenledger.service.AppSettingService;
 import com.kitchenledger.service.SourceThumbnailService;
 import com.kitchenledger.web.error.UpstreamException;
@@ -12,7 +13,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -177,22 +177,25 @@ public class LlmClient {
         JsonNode root;
         try {
             root = objectMapper.readTree(body);
-        } catch (IOException ex) {
+        } catch (JacksonException ex) {
             throw new UpstreamException(HttpStatus.BAD_GATEWAY,
                     "The model service did not answer in the Chat Completions format. Check the base URL.");
         }
         JsonNode content = root.path("choices").path(0).path("message").path("content");
-        if (!content.isTextual() || content.asText().isBlank()) {
+        if (!content.isString() || content.asString().isBlank()) {
             throw new UpstreamException(HttpStatus.BAD_GATEWAY, "The model returned an empty answer.");
         }
-        String model = root.path("model").asText(config.model());
-        Integer prompt = root.path("usage").hasNonNull("prompt_tokens")
-                ? root.path("usage").get("prompt_tokens").asInt() : null;
-        Integer completion = root.path("usage").hasNonNull("completion_tokens")
-                ? root.path("usage").get("completion_tokens").asInt() : null;
+        String model = root.path("model").asString(config.model());
+        Integer prompt = tokens(root.path("usage").path("prompt_tokens"));
+        Integer completion = tokens(root.path("usage").path("completion_tokens"));
         log.info("LLM {} answered in {} ms (prompt tokens: {}, completion tokens: {})",
                 model, elapsedMs, prompt, completion);
-        return new Reply(content.asText(), model, prompt, completion, elapsedMs);
+        return new Reply(content.asString(), model, prompt, completion, elapsedMs);
+    }
+
+    /** Token counts are only logged, so an odd value from the service is skipped rather than failing the reply. */
+    private static Integer tokens(JsonNode count) {
+        return count.isNumber() && count.canConvertToInt() ? count.asInt() : null;
     }
 
     private static UpstreamException unreachable(LlmSettingsService.Config config, Throwable cause) {
@@ -217,14 +220,14 @@ public class LlmClient {
         try {
             JsonNode root = objectMapper.readTree(body);
             JsonNode error = root.path("error");
-            if (error.path("message").isTextual()) {
-                message = error.get("message").asText();
-            } else if (error.isTextual()) {
-                message = error.asText();
-            } else if (root.path("message").isTextual()) {
-                message = root.get("message").asText();
+            if (error.path("message").isString()) {
+                message = error.get("message").asString();
+            } else if (error.isString()) {
+                message = error.asString();
+            } else if (root.path("message").isString()) {
+                message = root.get("message").asString();
             }
-        } catch (IOException ignored) {
+        } catch (JacksonException ignored) {
             // Not JSON: an HTML error page or plain text. Use it as it is, shortened.
         }
         return message.length() > MAX_ERROR_CHARS ? message.substring(0, MAX_ERROR_CHARS) + "…" : message;

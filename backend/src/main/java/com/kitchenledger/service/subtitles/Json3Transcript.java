@@ -1,6 +1,6 @@
 package com.kitchenledger.service.subtitles;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +34,7 @@ public final class Json3Transcript {
             }
             StringBuilder piece = new StringBuilder();
             for (JsonNode seg : event.path("segs")) {
-                piece.append(seg.path("utf8").asText(""));
+                piece.append(seg.path("utf8").asString(""));
             }
             // (?U): uploaded subtitles often contain non-breaking spaces, which plain \s misses.
             String text = piece.toString().replaceAll("(?U)\\s+", " ").trim();

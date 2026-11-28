@@ -1,7 +1,7 @@
 package com.kitchenledger.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.kitchenledger.IntegrationTestSupport;
 import com.kitchenledger.service.llm.LlmClient;
 import com.kitchenledger.service.llm.LlmSettingsService;
@@ -76,14 +76,10 @@ class ImportExtractIntegrationTest extends IntegrationTestSupport {
     }
 
     private static String completion(String content) {
-        try {
-            return new ObjectMapper().writeValueAsString(Map.of(
-                    "model", "fake-model-1",
-                    "choices", List.of(Map.of("message", Map.of("role", "assistant", "content", content))),
-                    "usage", Map.of("prompt_tokens", 120, "completion_tokens", 80)));
-        } catch (IOException ex) {
-            throw new IllegalStateException(ex);
-        }
+        return new ObjectMapper().writeValueAsString(Map.of(
+                "model", "fake-model-1",
+                "choices", List.of(Map.of("message", Map.of("role", "assistant", "content", content))),
+                "usage", Map.of("prompt_tokens", 120, "completion_tokens", 80)));
     }
 
     @BeforeEach
@@ -144,11 +140,11 @@ class ImportExtractIntegrationTest extends IntegrationTestSupport {
         Received request = received.get(0);
         assertThat(request.authorization()).isEqualTo("Bearer sk-test-abcd1234");
         assertThat(request.body().path("temperature").asInt()).isZero();
-        assertThat(request.body().path("response_format").path("type").asText()).isEqualTo("json_object");
-        assertThat(request.body().path("messages").get(0).path("role").asText()).isEqualTo("system");
-        assertThat(request.body().path("messages").get(0).path("content").asText())
+        assertThat(request.body().path("response_format").path("type").asString()).isEqualTo("json_object");
+        assertThat(request.body().path("messages").get(0).path("role").asString()).isEqualTo("system");
+        assertThat(request.body().path("messages").get(0).path("content").asString())
                 .isEqualTo(templateService.get(adminId(), templateId, null).version().schema());
-        assertThat(request.body().path("messages").get(1).path("content").asText()).isEqualTo("字幕：先炒鸡蛋……");
+        assertThat(request.body().path("messages").get(1).path("content").asString()).isEqualTo("字幕：先炒鸡蛋……");
     }
 
     @Test

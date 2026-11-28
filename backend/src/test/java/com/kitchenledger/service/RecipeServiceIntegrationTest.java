@@ -84,6 +84,24 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("a step lists the ingredients it uses in recipe order, not in id or load order")
+    void stepIngredientsFollowRecipeOrder() {
+        Long owner = adminId();
+        RecipeDetailResponse created = recipeService.create(owner, recipe("Braise", null,
+                List.of(ingredient("beef", "Beef"), ingredient("onion", "Onion"), ingredient("salt", "Salt")),
+                List.of(step("Cook everything", "beef", "salt", "onion"))));
+        // Reordering keeps the ids, so recipe order (salt, onion, beef) is now the reverse of id order.
+        recipeService.update(owner, created.id(), recipe("Braise", null,
+                List.of(ingredient("salt", "Salt"), ingredient("onion", "Onion"), ingredient("beef", "Beef")),
+                List.of(step("Cook everything", "beef", "salt", "onion"))));
+
+        RecipeDetailResponse reloaded = recipeService.get(owner, created.id());
+
+        assertThat(reloaded.steps().get(0).usedIngredientIds())
+                .containsExactly(idOf(created, "salt"), idOf(created, "onion"), idOf(created, "beef"));
+    }
+
+    @Test
     @DisplayName("a step's video time is stored and returned")
     void videoSecondsRoundTrip() {
         RecipeDetailResponse created = recipeService.create(adminId(), recipe("Fish", null, List.of(),

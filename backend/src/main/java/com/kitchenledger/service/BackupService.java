@@ -1,7 +1,8 @@
 package com.kitchenledger.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.kitchenledger.config.AppProperties;
 import com.kitchenledger.web.error.BadRequestException;
 import com.kitchenledger.web.error.NotFoundException;
@@ -280,11 +281,11 @@ public class BackupService {
                     Files.copy(zip, target, StandardCopyOption.REPLACE_EXISTING);
                 }
             }
-        } catch (IOException ex) {
+        } catch (IOException | JacksonException ex) {
             throw new BadRequestException("That file is not a readable .zip archive");
         }
 
-        if (manifest == null || !FORMAT.equals(manifest.path("format").asText(null)) || !hasSql) {
+        if (manifest == null || !FORMAT.equals(manifest.path("format").asString(null)) || !hasSql) {
             throw new BadRequestException("That file is not a Kitchen Ledger backup");
         }
         if (manifest.path("version").asInt(0) > FORMAT_VERSION) {

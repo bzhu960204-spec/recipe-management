@@ -141,7 +141,7 @@ class SubtitleServiceIntegrationTest extends IntegrationTestSupport {
         fakeYtDlp("{\"language\": \"en\", \"subtitles\": {}, \"automatic_captions\": {\"zh-Hans\": [{}]}}", Map.of(), 0);
         assertThatThrownBy(() -> subtitles.fetch(adminId(), "https://youtu.be/dQw4w9WgXcQ", null))
                 .isInstanceOfSatisfying(UpstreamException.class,
-                        ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+                        ex -> assertThat(ex.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
         commands(1);
 
         fakeYtDlp(INFO, Map.of(), 1);

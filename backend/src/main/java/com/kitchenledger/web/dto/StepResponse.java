@@ -4,6 +4,7 @@ import com.kitchenledger.domain.RecipeIngredient;
 import com.kitchenledger.domain.RecipeStep;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 
 public record StepResponse(
@@ -31,6 +32,11 @@ public record StepResponse(
                 step.getVideoSeconds(),
                 step.getImageUrl(),
                 step.getImageKey(),
-                step.getUsedIngredients().stream().map(RecipeIngredient::getId).toList());
+                // The links are a set with no database order; recipe order keeps chips stable across reloads.
+                step.getUsedIngredients().stream()
+                        .sorted(Comparator.comparingInt(RecipeIngredient::getSortOrder)
+                                .thenComparing(RecipeIngredient::getId))
+                        .map(RecipeIngredient::getId)
+                        .toList());
     }
 }

@@ -1,7 +1,7 @@
 package db.migration;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.flywaydb.core.api.migration.BaseJavaMigration;
 import org.flywaydb.core.api.migration.Context;
 
@@ -50,7 +50,7 @@ public class V9__recipe_tips extends BaseJavaMigration {
         try {
             JsonNode node = mapper.readTree(payload);
             JsonNode notes = node == null ? null : node.get("notes");
-            return notes != null && notes.isTextual() ? notes.asText() : null;
+            return notes != null && notes.isString() ? notes.asString() : null;
         } catch (Exception ex) {
             return null;
         }
