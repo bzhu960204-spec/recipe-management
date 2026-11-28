@@ -27,6 +27,8 @@ public record RecipeUpsertRequest(
         Difficulty difficulty,
         Boolean favorite,
         @JsonAlias("personalNotes") String notes,
+        /** Advice from the source; distinct from {@code notes}, which are the cook's own. */
+        String tips,
         @Size(max = 80) String category,
         @Valid List<IngredientInput> ingredients,
         @Valid List<StepInput> steps,

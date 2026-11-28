@@ -31,8 +31,8 @@ public class SpaWebConfig implements WebMvcConfigurer {
                         if (requested.exists() && requested.isReadable()) {
                             return requested;
                         }
-                        // Unmatched API/console paths must 404 rather than render the shell.
-                        if (resourcePath.startsWith("api/") || resourcePath.startsWith("actuator/")) {
+                        // Unmatched API paths must 404 rather than render the shell.
+                        if (resourcePath.startsWith("api/")) {
                             return null;
                         }
                         return INDEX.exists() ? INDEX : null;

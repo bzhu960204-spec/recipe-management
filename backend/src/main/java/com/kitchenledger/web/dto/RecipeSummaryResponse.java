@@ -39,7 +39,7 @@ public record RecipeSummaryResponse(
                 recipe.getTotalMinutes(),
                 recipe.getDifficulty(),
                 recipe.isFavorite(),
-                recipe.getIngredients().size(),
+                recipe.getIngredientCount(),
                 CategoryRef.from(recipe.getCategory()),
                 recipe.getUpdatedAt());
     }

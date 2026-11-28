@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { getToken } from '@/lib/api';
 import { formatAmount, formatDuration, formatMinutes } from '@/lib/quantity';
 import type { Ingredient, RecipeDetail, Step } from '@/lib/types';
@@ -389,16 +390,19 @@ const SCRIPT = `
   }
   function fmtClock(s) { var m = Math.floor(s / 60), r = s % 60; return m + ":" + (r < 10 ? "0" : "") + r; }
   document.querySelectorAll(".timer").forEach(function (btn) {
-    var total = parseInt(btn.getAttribute("data-seconds"), 10), remaining = total, id = null, label = btn.innerHTML;
-    function stop() { if (id) { clearInterval(id); id = null; } remaining = total; btn.innerHTML = label; btn.classList.remove("running"); }
+    // Remaining time is derived from an absolute end time, so a throttled background tab cannot drift.
+    var total = parseInt(btn.getAttribute("data-seconds"), 10), endsAt = 0, id = null, label = btn.innerHTML;
+    function stop() { if (id) { clearInterval(id); id = null; } btn.innerHTML = label; btn.classList.remove("running"); }
+    function render() {
+      var left = Math.ceil((endsAt - Date.now()) / 1000);
+      if (left <= 0) { stop(); beep(); return; }
+      btn.textContent = "\\u25a0 " + fmtClock(left);
+    }
     btn.addEventListener("click", function () {
       if (id) { stop(); return; }
-      btn.classList.add("running"); btn.textContent = "\\u25a0 " + fmtClock(remaining);
-      id = setInterval(function () {
-        remaining -= 1;
-        if (remaining <= 0) { stop(); beep(); return; }
-        btn.textContent = "\\u25a0 " + fmtClock(remaining);
-      }, 1000);
+      endsAt = Date.now() + total * 1000;
+      btn.classList.add("running"); render();
+      id = setInterval(render, 250);
     });
   });
 
@@ -457,6 +461,7 @@ export async function buildRecipeHtml(recipe: RecipeDetail): Promise<string> {
           <button type="button" data-tab="method">Method</button>
         </div>`
       : '';
+  const tips = recipe.tips ? `<section class="notes"><h2>Tips</h2><p>${esc(recipe.tips)}</p></section>` : '';
   const notes = recipe.personalNotes
     ? `<section class="notes"><h2>My notes</h2><p>${esc(recipe.personalNotes)}</p></section>`
     : '';
@@ -490,6 +495,7 @@ ${tabs}
 ${ingredients}
 ${method}
 </div>
+${tips}
 ${notes}
 <p class="footer">Exported from Kitchen Ledger &middot; ${esc(exportedOn)}</p>
 </div>
@@ -503,7 +509,7 @@ ${notes}
 export async function openRecipeHtml(recipe: RecipeDetail): Promise<void> {
   const win = window.open('', '_blank');
   if (!win) {
-    window.alert('Please allow pop-ups to export the recipe.');
+    toast.error('Please allow pop-ups to export the recipe.');
     return;
   }
   win.document.write(

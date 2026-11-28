@@ -5,12 +5,15 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.List;
 
 @ConfigurationProperties(prefix = "kitchen-ledger")
-public record AppProperties(Jwt jwt, Storage storage, Security security, Admin admin) {
+public record AppProperties(Jwt jwt, Storage storage, Backup backup, Security security, Admin admin) {
 
     public record Jwt(String secret, long expirationMinutes, String issuer) {
     }
 
     public record Storage(String uploadDir, long maxImageBytes) {
+    }
+
+    public record Backup(String dir, int autoIntervalHours, int keep) {
     }
 
     public record Security(int maxFailedLogins, int lockoutMinutes, List<String> allowedOrigins) {

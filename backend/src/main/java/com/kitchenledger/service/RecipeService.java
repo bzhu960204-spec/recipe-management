@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -33,19 +34,16 @@ public class RecipeService {
     private final UserRepository userRepository;
     private final CategoryService categoryService;
     private final ImageStorageService imageStorage;
-    private final SourceThumbnailService sourceThumbnails;
 
     public RecipeService(
             RecipeRepository recipeRepository,
             UserRepository userRepository,
             CategoryService categoryService,
-            ImageStorageService imageStorage,
-            SourceThumbnailService sourceThumbnails) {
+            ImageStorageService imageStorage) {
         this.recipeRepository = recipeRepository;
         this.userRepository = userRepository;
         this.categoryService = categoryService;
         this.imageStorage = imageStorage;
-        this.sourceThumbnails = sourceThumbnails;
     }
 
     @Transactional(readOnly = true)
@@ -77,11 +75,19 @@ public class RecipeService {
     public RecipeDetailResponse create(Long ownerId, RecipeUpsertRequest request) {
         User owner = userRepository.findById(ownerId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
+        return RecipeDetailResponse.from(insert(owner, request));
+    }
 
-        Recipe recipe = new Recipe();
-        recipe.setOwner(owner);
-        apply(recipe, request, ownerId);
-        return RecipeDetailResponse.from(recipeRepository.save(recipe));
+    /** All-or-nothing: one bad recipe in an import rolls back the whole batch, so a retry never duplicates. */
+    @Transactional
+    public List<RecipeDetailResponse> createAll(Long ownerId, List<RecipeUpsertRequest> requests) {
+        User owner = userRepository.findById(ownerId)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+        List<Recipe> saved = new ArrayList<>();
+        for (RecipeUpsertRequest request : requests) {
+            saved.add(insert(owner, request));
+        }
+        return saved.stream().map(RecipeDetailResponse::from).toList();
     }
 
     @Transactional
@@ -91,9 +97,9 @@ public class RecipeService {
         String previousImageKey = recipe.getImageKey();
         apply(recipe, request, ownerId);
         if (previousImageKey != null && !previousImageKey.equals(recipe.getImageKey())) {
-            imageStorage.deleteQuietly(previousImageKey);
+            imageStorage.deleteAfterCommit(previousImageKey);
         }
-        // Flush so the replaced ingredients get their ids before we read them for step.usedIngredientIds.
+        // Flush so newly added ingredients get their ids before we read them for step.usedIngredientIds.
         return RecipeDetailResponse.from(recipeRepository.saveAndFlush(recipe));
     }
 
@@ -102,7 +108,7 @@ public class RecipeService {
         Recipe recipe = require(ownerId, recipeId);
         String imageKey = recipe.getImageKey();
         recipeRepository.delete(recipe);
-        imageStorage.deleteQuietly(imageKey);
+        imageStorage.deleteAfterCommit(imageKey);
     }
 
     @Transactional
@@ -115,7 +121,7 @@ public class RecipeService {
     @Transactional
     public RecipeDetailResponse setNotes(Long ownerId, Long recipeId, String notes) {
         Recipe recipe = require(ownerId, recipeId);
-        recipe.setPersonalNotes(notes);
+        recipe.setPersonalNotes(blankToNull(notes));
         return RecipeDetailResponse.from(recipe);
     }
 
@@ -125,23 +131,16 @@ public class RecipeService {
         String previous = recipe.getImageKey();
         recipe.setImageKey(imageKey);
         if (previous != null && !previous.equals(imageKey)) {
-            imageStorage.deleteQuietly(previous);
+            imageStorage.deleteAfterCommit(previous);
         }
         return RecipeDetailResponse.from(recipe);
     }
 
-    /** Downloads the recipe's source-link thumbnail (YouTube) and stores it as the uploaded cover. */
-    @Transactional
-    public RecipeDetailResponse setImageFromSource(Long ownerId, Long recipeId) {
-        Recipe recipe = require(ownerId, recipeId);
-        byte[] thumbnail = sourceThumbnails.fetchYouTubeThumbnail(recipe.getSourceUrl());
-        String key = imageStorage.store(thumbnail);
-        String previous = recipe.getImageKey();
-        recipe.setImageKey(key);
-        if (previous != null && !previous.equals(key)) {
-            imageStorage.deleteQuietly(previous);
-        }
-        return RecipeDetailResponse.from(recipe);
+    private Recipe insert(User owner, RecipeUpsertRequest request) {
+        Recipe recipe = new Recipe();
+        recipe.setOwner(owner);
+        apply(recipe, request, owner.getId());
+        return recipeRepository.save(recipe);
     }
 
     private Recipe require(Long ownerId, Long recipeId) {
@@ -157,6 +156,7 @@ public class RecipeService {
         recipe.setImageKey(blankToNull(request.imageKey()));
         recipe.setDifficulty(request.difficulty());
         recipe.setPersonalNotes(blankToNull(request.notes()));
+        recipe.setTips(blankToNull(request.tips()));
         if (request.favorite() != null) {
             recipe.setFavorite(request.favorite());
         }
@@ -206,7 +206,19 @@ public class RecipeService {
         recipe.setTotalMinutes(total);
     }
 
+    /**
+     * Updates rows in place instead of replacing them: ingredients are matched by {@code refKey} and
+     * steps by position, so their ids stay stable across edits (and across every auto-save). Anything
+     * that points at an ingredient id — step links, ticked-off state, future shopping lists — survives.
+     */
     private void applyIngredientsAndSteps(Recipe recipe, RecipeUpsertRequest request) {
+        Map<String, RecipeIngredient> existingByRef = new HashMap<>();
+        for (RecipeIngredient existing : recipe.getIngredients()) {
+            if (existing.getRefKey() != null) {
+                existingByRef.putIfAbsent(existing.getRefKey(), existing);
+            }
+        }
+
         List<RecipeIngredient> ingredients = new ArrayList<>();
         Map<String, RecipeIngredient> byRef = new LinkedHashMap<>();
         Map<String, RecipeIngredient> byName = new LinkedHashMap<>();
@@ -216,36 +228,39 @@ public class RecipeService {
 
         int order = 0;
         for (RecipeUpsertRequest.IngredientInput input : ingredientInputs) {
-            RecipeIngredient ingredient = new RecipeIngredient();
+            String name = input.name().trim();
+            String ref = uniqueRef(byRef, blankToNull(input.ref()) == null ? Slugs.of(name) : input.ref().trim());
+
+            RecipeIngredient ingredient = existingByRef.remove(ref);
+            if (ingredient == null) {
+                ingredient = new RecipeIngredient();
+            }
+            ingredient.setRefKey(ref);
             ingredient.setSortOrder(order++);
             ingredient.setSection(blankToNull(input.section()));
             ingredient.setQuantityMin(input.quantity());
             ingredient.setQuantityMax(input.quantityMax());
             ingredient.setUnit(blankToNull(input.unit()));
             ingredient.setCanonicalUnit(UnitNormalizer.canonical(input.unit()).orElse(null));
-            ingredient.setName(input.name().trim());
+            ingredient.setName(name);
             ingredient.setNote(blankToNull(input.note()));
             ingredient.setRawText(blankToNull(input.rawText()));
             ingredient.setScalable(input.scalable() == null ? input.quantity() != null : input.scalable());
             ingredient.setOptional(Boolean.TRUE.equals(input.optional()));
 
-            String ref = blankToNull(input.ref()) == null
-                    ? Slugs.of(ingredient.getName())
-                    : input.ref().trim();
-            ingredient.setRefKey(uniqueRef(byRef, ref));
-
             ingredients.add(ingredient);
-            byRef.put(ingredient.getRefKey(), ingredient);
-            byName.putIfAbsent(ingredient.getName().toLowerCase(Locale.ROOT), ingredient);
+            byRef.put(ref, ingredient);
+            byName.putIfAbsent(name.toLowerCase(Locale.ROOT), ingredient);
         }
         recipe.replaceIngredients(ingredients);
 
+        List<RecipeStep> existingSteps = new ArrayList<>(recipe.getSteps());
         List<RecipeUpsertRequest.StepInput> stepInputs = request.steps() == null ? List.of() : request.steps();
         List<RecipeStep> steps = new ArrayList<>();
 
         order = 0;
         for (RecipeUpsertRequest.StepInput input : stepInputs) {
-            RecipeStep step = new RecipeStep();
+            RecipeStep step = order < existingSteps.size() ? existingSteps.get(order) : new RecipeStep();
             step.setSortOrder(order++);
             step.setSection(blankToNull(input.section()));
             step.setTitle(blankToNull(input.title()));
@@ -254,6 +269,7 @@ public class RecipeService {
             step.setTemperatureC(input.temperatureC());
             step.setImageUrl(blankToNull(input.imageUrl()));
 
+            step.getUsedIngredients().clear();
             if (input.uses() != null) {
                 for (String reference : input.uses()) {
                     resolveReference(reference, byRef, byName).ifPresent(step.getUsedIngredients()::add);

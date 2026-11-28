@@ -41,9 +41,7 @@ export function ImportPage() {
         ? current
         : {
             ...current,
-            items: current.items.map((item) =>
-              item.index === index ? { ...item, recipe, warnings: [] } : item,
-            ),
+            items: current.items.map((item) => (item.index === index ? { ...item, recipe, warnings: [] } : item)),
           },
     );
     setEditingIndex(null);
@@ -84,8 +82,8 @@ export function ImportPage() {
       <div className="mx-auto max-w-3xl px-5 py-8">
         <h1 className="text-2xl font-bold">Import recipes</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Paste the JSON your model produced, or upload a .json file. Nothing is saved until you review the
-          preview below. Need the prompt that produces it?{' '}
+          Paste the JSON your model produced, or upload a .json file. Nothing is saved until you review the preview
+          below. Need the prompt that produces it?{' '}
           <Link to="/templates" className="underline underline-offset-2 hover:text-foreground">
             Grab a template
           </Link>

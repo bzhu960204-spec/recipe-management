@@ -1,6 +1,8 @@
 import { ChefHat, ImagePlus, Trash2 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/primitives';
+import { confirmAction } from '@/lib/confirm';
 import { ImageDropZone } from '@/components/ImageDropZone';
+import { toast } from 'sonner';
 import { imageSrc } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { Category } from '@/lib/types';
@@ -19,16 +21,22 @@ export function CategoryWall({ categories, isLoading, activeSlug, totalCount, on
   const uploadCover = useUploadCategoryCover();
   const deleteCategory = useDeleteCategory();
 
-  function handleDelete(category: Category) {
-    const message =
-      category.recipeCount > 0
-        ? `Delete category "${category.name}"? ${category.recipeCount} recipe(s) will become uncategorised, but the recipes stay.`
-        : `Delete category "${category.name}"?`;
-    if (!window.confirm(message)) return;
+  async function handleDelete(category: Category) {
+    const ok = await confirmAction({
+      title: `Delete category "${category.name}"?`,
+      description:
+        category.recipeCount > 0
+          ? `${category.recipeCount} recipe(s) will become uncategorised, but the recipes stay.`
+          : undefined,
+      confirmLabel: 'Delete',
+      destructive: true,
+    });
+    if (!ok) return;
     deleteCategory.mutate(category.id, {
       onSuccess: () => {
         if (category.slug === activeSlug) onSelect(undefined);
       },
+      onError: () => toast.error('Could not delete the category.'),
     });
   }
 
@@ -48,9 +56,7 @@ export function CategoryWall({ categories, isLoading, activeSlug, totalCount, on
         <span
           className={cn(
             'flex items-center justify-between rounded-[var(--radius-card)] border px-3 py-2 text-sm font-medium transition-colors',
-            activeSlug
-              ? 'border-border bg-card hover:bg-muted'
-              : 'border-primary bg-accent text-accent-foreground',
+            activeSlug ? 'border-border bg-card hover:bg-muted' : 'border-primary bg-accent text-accent-foreground',
           )}
         >
           All recipes
@@ -70,7 +76,15 @@ export function CategoryWall({ categories, isLoading, activeSlug, totalCount, on
                 isActive ? 'border-primary' : 'border-transparent hover:border-border',
               )}
               disabled={uploadCover.isPending}
-              onFile={(file) => uploadCover.mutate({ id: category.id, file })}
+              onFile={(file) =>
+                uploadCover.mutate(
+                  { id: category.id, file },
+                  {
+                    onError: (error) =>
+                      toast.error(error instanceof Error ? error.message : 'Could not upload the cover.'),
+                  },
+                )
+              }
             >
               {({ openPicker, isDragging }) => (
                 <>

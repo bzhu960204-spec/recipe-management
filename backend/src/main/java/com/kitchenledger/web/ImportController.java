@@ -56,9 +56,6 @@ public class ImportController {
     @PostMapping("/commit")
     @ResponseStatus(HttpStatus.CREATED)
     public List<RecipeDetailResponse> commit(@Valid @RequestBody ImportCommitRequest request) {
-        Long ownerId = CurrentUser.requireId();
-        return request.recipes().stream()
-                .map(recipe -> recipeService.create(ownerId, recipe))
-                .toList();
+        return recipeService.createAll(CurrentUser.requireId(), request.recipes());
     }
 }

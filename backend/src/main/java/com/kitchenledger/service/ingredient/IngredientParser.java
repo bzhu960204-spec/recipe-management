@@ -47,12 +47,21 @@ public class IngredientParser {
 
     private static final Pattern RANGE_SEPARATOR = Pattern.compile("^\\s*(?:-|–|—|~|\\bto\\b|\\bor\\b)\\s*");
 
-    private static final Pattern PARENTHETICAL = Pattern.compile("\\(([^)]*)\\)");
+    private static final Pattern PARENTHETICAL = Pattern.compile("[(（]([^)）]*)[)）]");
 
     /** Phrases that make an amount meaningless to scale. */
     private static final Pattern UNSCALABLE = Pattern.compile(
-            "\\b(to taste|as needed|as desired|for (?:frying|serving|garnish|greasing|dusting|brushing))\\b",
+            "\\b(to taste|as needed|as desired|for (?:frying|serving|garnish|greasing|dusting|brushing))\\b"
+                    + "|少许|适量|若干|酌量|按口味",
             Pattern.CASE_INSENSITIVE);
+
+    /** "盐少许" / "葱花 适量": a loose Chinese amount trailing the name becomes the note. */
+    private static final Pattern CJK_LOOSE_AMOUNT = Pattern.compile("\\s*[,，]?\\s*(少许|适量|若干|酌量)\\s*$");
+
+    /** Chinese numerals in front of a unit: "两大勺", "半个", "十二片". */
+    private static final Pattern CJK_NUMBER = Pattern.compile("^\\s*(半|[一二两三四五六七八九十]{1,3})");
+
+    private static final String CJK_DIGITS = "零一二三四五六七八九";
 
     private static final Pattern OPTIONAL_MARKER = Pattern.compile(
             "\\s*[,(]?\\s*\\boptional\\b\\s*\\)?\\s*$", Pattern.CASE_INSENSITIVE);
@@ -85,7 +94,14 @@ public class IngredientParser {
         BigDecimal quantityMin = null;
         BigDecimal quantityMax = null;
 
+        Matcher loose = CJK_LOOSE_AMOUNT.matcher(working);
+        if (loose.find() && loose.start() > 0) {
+            note = note == null ? loose.group(1) : note + "; " + loose.group(1);
+            working = working.substring(0, loose.start()).trim();
+        }
+
         Matcher quantity = QUANTITY.matcher(working);
+        Matcher cjkNumber = CJK_NUMBER.matcher(working);
         if (quantity.find()) {
             quantityMin = toDecimal(quantity);
             working = working.substring(quantity.end()).trim();
@@ -99,9 +115,14 @@ public class IngredientParser {
                     working = afterSeparator.substring(upper.end()).trim();
                 }
             }
+        } else if (cjkNumber.find()
+                && UnitNormalizer.matchCjkUnitPrefix(working.substring(cjkNumber.end()).trim()).isPresent()) {
+            // Only when a unit follows, so names that merely start with a numeral ("五花肉") stay intact.
+            quantityMin = cjkNumber(cjkNumber.group(1));
+            working = working.substring(cjkNumber.end()).trim();
         }
 
-        String unit = extractUnit(working);
+        String unit = extractUnit(working, quantityMin != null);
         if (unit != null) {
             working = working.substring(unit.length()).trim();
         }
@@ -109,7 +130,7 @@ public class IngredientParser {
         working = stripLeadingOf(working);
 
         // A comma splits the ingredient from its preparation note ("flour, sifted").
-        int comma = working.indexOf(',');
+        int comma = firstComma(working);
         if (comma >= 0) {
             String tail = working.substring(comma + 1).trim();
             String head = working.substring(0, comma).trim();
@@ -167,11 +188,20 @@ public class IngredientParser {
         return range;
     }
 
-    private String extractUnit(String text) {        String lower = text.toLowerCase(Locale.ROOT);
+    private String extractUnit(String text, boolean afterQuantity) {
+        String lower = text.toLowerCase(Locale.ROOT);
 
         String multiWord = UnitNormalizer.matchMultiWordPrefix(lower).orElse(null);
         if (multiWord != null) {
             return text.substring(0, multiWord.length());
+        }
+
+        // Chinese writes the unit straight onto the name ("2大勺生抽"); only trust that after a number.
+        if (afterQuantity) {
+            String cjk = UnitNormalizer.matchCjkUnitPrefix(text).orElse(null);
+            if (cjk != null && text.length() > cjk.length()) {
+                return cjk;
+            }
         }
 
         int end = 0;
@@ -187,6 +217,30 @@ public class IngredientParser {
 
     private String stripLeadingOf(String text) {
         return text.regionMatches(true, 0, "of ", 0, 3) ? text.substring(3).trim() : text;
+    }
+
+    private static int firstComma(String text) {
+        int ascii = text.indexOf(',');
+        int fullWidth = text.indexOf('，');
+        if (ascii < 0) {
+            return fullWidth;
+        }
+        return fullWidth < 0 ? ascii : Math.min(ascii, fullWidth);
+    }
+
+    /** Reads 半, 一–九, 两, 十, 十二, 二十, 二十五. */
+    private static BigDecimal cjkNumber(String text) {
+        if (text.equals("半")) {
+            return new BigDecimal("0.5");
+        }
+        String normalized = text.replace('两', '二');
+        int ten = normalized.indexOf('十');
+        if (ten < 0) {
+            return BigDecimal.valueOf(CJK_DIGITS.indexOf(normalized.charAt(0)));
+        }
+        int tens = ten == 0 ? 1 : CJK_DIGITS.indexOf(normalized.charAt(0));
+        int ones = ten == normalized.length() - 1 ? 0 : CJK_DIGITS.indexOf(normalized.charAt(ten + 1));
+        return BigDecimal.valueOf(tens * 10L + Math.max(ones, 0));
     }
 
     private BigDecimal toDecimal(Matcher matcher) {

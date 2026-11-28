@@ -16,6 +16,9 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+        # Recipes missing a sort value (e.g. no total time) go to the end of the list, not the top.
+        order_by:
+          default_null_ordering: last
 
   flyway:
     enabled: true
@@ -27,8 +30,10 @@ spring:
 
   servlet:
     multipart:
-      max-file-size: 8MB
-      max-request-size: 12MB
+      # Large enough for a full backup archive on restore; image uploads are capped separately
+      # by kitchen-ledger.storage.max-image-bytes.
+      max-file-size: 1GB
+      max-request-size: 1GB
 
   jackson:
     default-property-inclusion: non_null
@@ -41,11 +46,17 @@ kitchen-ledger:
   jwt:
     # Override in production via KL_JWT_SECRET. Must be >= 32 bytes.
     secret: ${KL_JWT_SECRET:dev-only-secret-change-me-kitchen-ledger-0001}
-    expiration-minutes: 720
+    # 30 days: a personal library should not ask for the password every morning.
+    expiration-minutes: 43200
     issuer: kitchen-ledger
   storage:
     upload-dir: ./data/uploads
     max-image-bytes: 8388608
+  backup:
+    dir: ./data/backups
+    # An automatic backup is taken at startup and then daily; only the newest ones are kept.
+    auto-interval-hours: 24
+    keep: 7
   security:
     max-failed-logins: 5
     lockout-minutes: 15

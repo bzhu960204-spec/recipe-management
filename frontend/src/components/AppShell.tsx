@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { BookOpen, CalendarDays, ChefHat, Download, FileCode2, Settings, ShoppingCart } from 'lucide-react';
+import { BookOpen, ChefHat, Download, FileCode2, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeMenu } from '@/components/ThemeMenu';
 
@@ -8,15 +8,13 @@ import { ThemeMenu } from '@/components/ThemeMenu';
  * means adding an entry here and a route, with no change to any existing screen.
  */
 const NAV_ITEMS = [
-  { to: '/recipes', label: 'Recipes', icon: BookOpen, ready: true },
-  { to: '/import', label: 'Import', icon: Download, ready: true },
-  { to: '/templates', label: 'Templates', icon: FileCode2, ready: true },
-  { to: '/plan', label: 'Meal Plan', icon: CalendarDays, ready: false },
-  { to: '/shopping', label: 'Shopping', icon: ShoppingCart, ready: false },
+  { to: '/recipes', label: 'Recipes', icon: BookOpen },
+  { to: '/import', label: 'Import', icon: Download },
+  { to: '/templates', label: 'Templates', icon: FileCode2 },
 ];
 
 export function AppShell() {
-  const items = NAV_ITEMS.filter((item) => item.ready);
+  const items = NAV_ITEMS;
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-background">

@@ -86,6 +86,8 @@ export interface RecipeDetail extends Omit<RecipeSummary, 'ingredientCount'> {
   prepMinutes: number | null;
   cookMinutes: number | null;
   personalNotes?: string | null;
+  /** Advice that came with the source; separate from the cook's own personalNotes. */
+  tips?: string | null;
   ingredients: Ingredient[];
   steps: Step[];
   createdAt: string;
@@ -120,7 +122,9 @@ export interface RecipeUpsert {
   times?: { prepMinutes?: number | null; cookMinutes?: number | null; totalMinutes?: number | null } | null;
   difficulty?: Difficulty | null;
   favorite?: boolean | null;
+  /** The cook's personal notes. */
   notes?: string | null;
+  tips?: string | null;
   category?: string | null;
   ingredients?: Array<{
     ref?: string | null;

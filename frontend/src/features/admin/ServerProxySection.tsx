@@ -52,8 +52,8 @@ export function ServerProxySection() {
     <Card className="p-5">
       <h2 className="mb-1 text-lg font-semibold">Server proxy</h2>
       <p className="mb-4 text-sm text-muted-foreground">
-        The server uses this HTTP proxy to reach the internet when fetching video cover images (e.g.
-        YouTube thumbnails). Leave both fields blank for a direct connection.
+        The server uses this HTTP proxy to reach the internet when fetching video cover images (e.g. YouTube
+        thumbnails). Leave both fields blank for a direct connection.
       </p>
 
       <div className="flex flex-wrap items-end gap-3">

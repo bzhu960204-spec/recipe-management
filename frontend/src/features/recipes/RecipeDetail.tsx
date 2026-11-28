@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ChefHat,
@@ -17,12 +17,21 @@ import {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/input';
 import { Chip, Skeleton } from '@/components/ui/primitives';
+import { confirmAction } from '@/lib/confirm';
 import { ImageDropZone } from '@/components/ImageDropZone';
+import { toast } from 'sonner';
 import { imageSrc } from '@/lib/api';
 import { isYouTubeUrl } from '@/lib/youtube';
 import { formatMinutes, scaleFactor } from '@/lib/quantity';
+import {
+  currentIndex,
+  hasStepProgress,
+  setServings as setCookServings,
+  toggleIngredient as toggleCookIngredient,
+} from '@/lib/cookSession';
 import { cn } from '@/lib/utils';
-import { CookMode } from './CookMode';
+import { StepCard } from '@/features/cook/StepCard';
+import { clearCookSession, useCookSession } from '@/features/cook/useCookSession';
 import { openRecipeHtml } from './exportHtml';
 import { IngredientPanel } from './IngredientPanel';
 import {
@@ -45,33 +54,40 @@ export function RecipeDetail({ id }: { id: number }) {
   const removeImage = useRemoveRecipeImage();
   const imageFromSource = useRecipeImageFromSource();
 
-  const [servings, setServings] = useState(1);
-  const [checked, setChecked] = useState<Set<number>>(new Set());
-  const [cooking, setCooking] = useState(false);
   const [notes, setNotes] = useState('');
+  const initializedFor = useRef<number | null>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Reset per-recipe view state whenever a different recipe is opened.
-  useEffect(() => {
-    setChecked(new Set());
-    setCooking(false);
-  }, [id]);
+  // Ticked ingredients and the chosen servings live in the cook session shared with Cook Mode (U5.1).
+  const { session: cookSession, update: updateCook, clear: clearCook } = useCookSession(recipe);
+  const servings = cookSession?.servings ?? (recipe?.baseServings ? Math.round(recipe.baseServings) : 1);
+  const checked = useMemo(() => new Set(cookSession?.checkedIngredientIds ?? []), [cookSession]);
+  const cookProgress = hasStepProgress(cookSession) && recipe ? currentIndex(cookSession!, recipe) + 1 : null;
 
+  // Seed the notes once per recipe. Re-running on every refetch (e.g. after toggling favourite)
+  // would throw away notes still being typed.
   useEffect(() => {
-    if (!recipe) return;
-    setServings(recipe.baseServings ? Math.round(recipe.baseServings) : 1);
+    if (!recipe || initializedFor.current === recipe.id) return;
+    initializedFor.current = recipe.id;
     setNotes(recipe.personalNotes ?? '');
   }, [recipe]);
 
-  const factor = useMemo(() => scaleFactor(recipe?.baseServings ?? null, servings), [recipe?.baseServings, servings]);
+  // Cook Mode's "Write a note" lands here with ?focus=notes.
+  useEffect(() => {
+    if (!recipe || searchParams.get('focus') !== 'notes') return;
+    notesRef.current?.focus();
+    notesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const next = new URLSearchParams(searchParams);
+    next.delete('focus');
+    setSearchParams(next, { replace: true });
+  }, [recipe, searchParams, setSearchParams]);
 
-  function toggleIngredient(ingredientId: number) {
-    setChecked((previous) => {
-      const next = new Set(previous);
-      if (next.has(ingredientId)) next.delete(ingredientId);
-      else next.add(ingredientId);
-      return next;
-    });
-  }
+  const factor = useMemo(() => scaleFactor(recipe?.baseServings ?? null, servings), [recipe?.baseServings, servings]);
+  const ingredientsById = useMemo(
+    () => new Map((recipe?.ingredients ?? []).map((ingredient) => [ingredient.id, ingredient])),
+    [recipe],
+  );
 
   if (isLoading || !recipe) {
     return (
@@ -90,7 +106,12 @@ export function RecipeDetail({ id }: { id: number }) {
       <ImageDropZone
         className="relative"
         disabled={uploadImage.isPending}
-        onFile={(file) => uploadImage.mutate({ id: recipe.id, file })}
+        onFile={(file) =>
+          uploadImage.mutate(
+            { id: recipe.id, file },
+            { onError: (error) => toast.error(error instanceof Error ? error.message : 'Could not upload the photo.') },
+          )
+        }
       >
         {({ openPicker, isDragging }) => (
           <>
@@ -157,7 +178,7 @@ export function RecipeDetail({ id }: { id: number }) {
                   onClick={() =>
                     imageFromSource.mutate(recipe.id, {
                       onError: (error) =>
-                        window.alert(error instanceof Error ? error.message : 'Could not fetch the video cover.'),
+                        toast.error(error instanceof Error ? error.message : 'Could not fetch the video cover.'),
                     })
                   }
                   disabled={imageFromSource.isPending}
@@ -187,10 +208,8 @@ export function RecipeDetail({ id }: { id: number }) {
             <Chip className="uppercase">{recipe.category.name}</Chip>
           </div>
         )}
-
         <h1 className="text-3xl font-bold leading-tight">{recipe.title}</h1>
         {recipe.description && <p className="mt-2 text-muted-foreground">{recipe.description}</p>}
-
         <div className="mt-4 flex flex-wrap items-center gap-1.5">
           {recipe.totalMinutes ? (
             <Chip>
@@ -222,13 +241,19 @@ export function RecipeDetail({ id }: { id: number }) {
           ) : null}
 
           {recipe.steps.length > 0 && (
-            <Button variant="primary" size="sm" className="ml-auto" onClick={() => setCooking(true)}>
-              <ChefHat />
-              Cook Mode
-            </Button>
+            <div className="ml-auto flex items-center gap-1">
+              {cookProgress !== null && (
+                <Button variant="ghost" size="sm" onClick={clearCook} title="Clear cooking progress">
+                  Start over
+                </Button>
+              )}
+              <Button variant="primary" size="sm" onClick={() => navigate(`/recipes/${recipe.id}/cook`)}>
+                <ChefHat />
+                {cookProgress !== null ? `Continue · step ${cookProgress}/${recipe.steps.length}` : 'Cook Mode'}
+              </Button>
+            </div>
           )}
         </div>
-
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,320px)_1fr]">
           <IngredientPanel
             ingredients={recipe.ingredients}
@@ -236,67 +261,80 @@ export function RecipeDetail({ id }: { id: number }) {
             baseServings={recipe.baseServings}
             servingUnit={recipe.servingUnit}
             factor={factor}
-            onServingsChange={setServings}
+            onServingsChange={(value) => updateCook((s, at) => setCookServings(s, value, at))}
             checked={checked}
-            onToggle={toggleIngredient}
+            onToggle={(ingredientId) => updateCook((s, at) => toggleCookIngredient(s, ingredientId, at))}
           />
 
           <section>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Method</h2>
             <ol className="space-y-4">
               {recipe.steps.map((step, index) => (
-                <li key={step.id} className="flex gap-3">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    {step.title && <p className="font-semibold">{step.title}</p>}
-                    <p className="leading-relaxed">{step.instruction}</p>
-                  </div>
+                <li key={step.id}>
+                  {step.section && step.section !== recipe.steps[index - 1]?.section && (
+                    <p className="mb-2 mt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {step.section}
+                    </p>
+                  )}
+                  <StepCard step={step} index={index} ingredientsById={ingredientsById} factor={factor} mode="read" />
                 </li>
               ))}
             </ol>
           </section>
         </div>
-
+        {recipe.tips && (
+          <section className="mt-10">
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tips</h2>
+            <p className="whitespace-pre-wrap rounded-[var(--radius-card)] bg-surface-raised p-4 text-sm leading-relaxed">
+              {recipe.tips}
+            </p>
+          </section>
+        )}
         <section className="mt-10">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">My notes</h2>
           <Textarea
+            ref={notesRef}
             rows={3}
             placeholder="What you changed, what to do differently next time…"
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
-            onBlur={() => notes !== (recipe.personalNotes ?? '') && saveNotes.mutate({ id: recipe.id, notes })}
+            onBlur={() =>
+              notes !== (recipe.personalNotes ?? '') &&
+              saveNotes.mutate(
+                { id: recipe.id, notes },
+                { onError: () => toast.error('Could not save your notes. Please try again.') },
+              )
+            }
           />
         </section>
-
         <div className="mt-10 border-t border-border pt-4">
           <Button
             variant="ghost"
             size="sm"
             className="text-destructive hover:bg-destructive/10"
-            onClick={() => {
-              if (!window.confirm(`Delete "${recipe.title}"? This cannot be undone.`)) return;
-              deleteRecipe.mutate(recipe.id, { onSuccess: () => navigate('/recipes') });
+            onClick={async () => {
+              const ok = await confirmAction({
+                title: `Delete "${recipe.title}"?`,
+                description: 'This cannot be undone.',
+                confirmLabel: 'Delete',
+                destructive: true,
+              });
+              if (!ok) return;
+              deleteRecipe.mutate(recipe.id, {
+                onSuccess: () => {
+                  clearCookSession(recipe.id);
+                  toast.success(`Deleted "${recipe.title}"`);
+                  navigate('/recipes');
+                },
+                onError: () => toast.error('Could not delete the recipe.'),
+              });
             }}
           >
             <Trash2 />
             Delete recipe
           </Button>
-        </div>      </div>
-
-      {cooking && (
-        <CookMode
-          recipe={recipe}
-          servings={servings}
-          baseServings={recipe.baseServings}
-          factor={factor}
-          onServingsChange={setServings}
-          checked={checked}
-          onToggleIngredient={toggleIngredient}
-          onClose={() => setCooking(false)}
-        />
-      )}
+        </div>
+      </div>
     </article>
   );
 }

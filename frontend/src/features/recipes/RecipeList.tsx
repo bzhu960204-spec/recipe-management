@@ -40,9 +40,7 @@ export function RecipeList({ recipes, isLoading, selectedId, selectable, checked
       <div className="grid place-items-center px-6 py-16 text-center">
         <ChefHat className="mb-3 size-8 text-muted-foreground" />
         <p className="font-medium">No recipes here yet</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Import some JSON or adjust your filters to see results.
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">Import some JSON or adjust your filters to see results.</p>
       </div>
     );
   }

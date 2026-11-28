@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CheckSquare, Download, Search, SlidersHorizontal, Star, Plus, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input, Select } from '@/components/ui/input';
 import { Chip } from '@/components/ui/primitives';
+import { toast } from 'sonner';
 import { ApiError } from '@/lib/api';
-import type { ImportPreview } from '@/lib/types';
+import type { Difficulty, ImportPreview } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { ImportConfirmDialog } from './ImportConfirmDialog';
 import { RecipeDetail } from './RecipeDetail';
@@ -19,6 +20,22 @@ const DURATION_FILTERS = [
   { label: '≤ 30 min', value: 30 },
   { label: '≤ 60 min', value: 60 },
 ];
+
+const DIFFICULTY_FILTERS: { label: string; value: Difficulty }[] = [
+  { label: 'Easy', value: 'EASY' },
+  { label: 'Medium', value: 'MEDIUM' },
+  { label: 'Hard', value: 'HARD' },
+];
+
+const DEFAULT_SORT = 'updatedAt,desc';
+const SORT_OPTIONS = [
+  { label: 'Recently updated', value: DEFAULT_SORT },
+  { label: 'Newest first', value: 'createdAt,desc' },
+  { label: 'Title A–Z', value: 'title,asc' },
+  { label: 'Quickest first', value: 'totalMinutes,asc' },
+];
+
+const SEARCH_DEBOUNCE_MS = 250;
 
 export function RecipesPage() {
   const { id } = useParams();
@@ -38,18 +55,51 @@ export function RecipesPage() {
   const query = searchParams.get('q') ?? '';
   const favorite = searchParams.get('favorite') === 'true';
   const maxMinutes = searchParams.get('maxMinutes') ? Number(searchParams.get('maxMinutes')) : undefined;
+  const difficulty = searchParams.get('difficulty') ?? undefined;
+  const sort = searchParams.get('sort') ?? DEFAULT_SORT;
 
-  const filters = { q: query, category: categorySlug, favorite, maxMinutes };
+  // The box updates instantly; the URL (and so the request) follows once typing pauses.
+  const [queryInput, setQueryInput] = useState(query);
+  useEffect(() => setQueryInput(query), [query]);
+  useEffect(() => {
+    if (queryInput === query) return;
+    const timer = window.setTimeout(() => setParam('q', queryInput), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the typed text should restart the timer
+  }, [queryInput]);
+
+  const filters = { q: query.trim(), category: categorySlug, favorite, maxMinutes, difficulty, sort };
+  const activeFilterCount = [favorite, maxMinutes, difficulty, sort !== DEFAULT_SORT].filter(Boolean).length;
   const categories = useCategories();
   const recipes = useRecipes(filters);
   const previewFile = useImportPreviewFile();
   const commit = useImportCommit();
 
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = recipes;
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || !hasNextPage) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !isFetchingNextPage) void fetchNextPage();
+      },
+      { rootMargin: '400px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
   function setParam(key: string, value?: string) {
-    const next = new URLSearchParams(searchParams);
-    if (value === undefined || value === '') next.delete(key);
-    else next.set(key, value);
-    setSearchParams(next, { replace: true });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === undefined || value === '') next.delete(key);
+        else next.set(key, value);
+        return next;
+      },
+      { replace: true },
+    );
   }
 
   function selectCategory(slug?: string) {
@@ -110,13 +160,18 @@ export function RecipesPage() {
     commit.mutate(
       importPreview.items.map((item) => item.recipe),
       {
-        onSuccess: () => setImportPreview(null),
+        onSuccess: (created) => {
+          setImportPreview(null);
+          toast.success(`Imported ${created.length} ${created.length === 1 ? 'recipe' : 'recipes'}`);
+        },
         onError: (cause) => setActionError(cause instanceof ApiError ? cause.message : 'Import failed.'),
       },
     );
   }
 
-  const totalCount = recipes.data?.totalElements ?? 0;
+  const pages = recipes.data?.pages ?? [];
+  const totalCount = pages[0]?.totalElements ?? 0;
+  const recipeRows = pages.flatMap((page) => page.content);
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[clamp(300px,32vw,340px)_minmax(0,1fr)] lg:grid-cols-[clamp(210px,17vw,264px)_clamp(300px,24vw,360px)_minmax(0,1fr)]">
@@ -160,15 +215,16 @@ export function RecipesPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 className="pl-9"
-                placeholder="Search titles and ingredients"
-                value={query}
-                onChange={(event) => setParam('q', event.target.value)}
+                placeholder="Search titles, ingredients, steps"
+                value={queryInput}
+                onChange={(event) => setQueryInput(event.target.value)}
               />
             </div>
             <Button
-              variant={showFilters ? 'primary' : 'outline'}
+              variant={showFilters || activeFilterCount > 0 ? 'primary' : 'outline'}
               size="icon"
-              aria-label="Filters"
+              aria-label={activeFilterCount > 0 ? `Filters (${activeFilterCount} active)` : 'Filters'}
+              aria-expanded={showFilters}
               onClick={() => setShowFilters((open) => !open)}
             >
               <SlidersHorizontal />
@@ -187,24 +243,50 @@ export function RecipesPage() {
           </div>
 
           {showFilters && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <button type="button" onClick={() => setParam('favorite', favorite ? undefined : 'true')}>
-                <Chip active={favorite}>
-                  <Star className={cn(favorite && 'fill-current')} />
-                  Favourites
-                </Chip>
-              </button>
-              {DURATION_FILTERS.map((filter) => (
-                <button
-                  key={filter.value}
-                  type="button"
-                  onClick={() =>
-                    setParam('maxMinutes', maxMinutes === filter.value ? undefined : String(filter.value))
-                  }
-                >
-                  <Chip active={maxMinutes === filter.value}>{filter.label}</Chip>
+            <div className="mt-2 space-y-2">
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setParam('favorite', favorite ? undefined : 'true')}>
+                  <Chip active={favorite}>
+                    <Star className={cn(favorite && 'fill-current')} />
+                    Favourites
+                  </Chip>
                 </button>
-              ))}
+                {DURATION_FILTERS.map((filter) => (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    onClick={() =>
+                      setParam('maxMinutes', maxMinutes === filter.value ? undefined : String(filter.value))
+                    }
+                  >
+                    <Chip active={maxMinutes === filter.value}>{filter.label}</Chip>
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {DIFFICULTY_FILTERS.map((filter) => (
+                  <button
+                    key={filter.value}
+                    type="button"
+                    onClick={() => setParam('difficulty', difficulty === filter.value ? undefined : filter.value)}
+                  >
+                    <Chip active={difficulty === filter.value}>{filter.label}</Chip>
+                  </button>
+                ))}
+              </div>
+              <Select
+                aria-label="Sort recipes"
+                value={sort}
+                onChange={(event) =>
+                  setParam('sort', event.target.value === DEFAULT_SORT ? undefined : event.target.value)
+                }
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
             </div>
           )}
 
@@ -238,7 +320,9 @@ export function RecipesPage() {
           ) : (
             <p className="mt-2 text-xs text-muted-foreground">
               {totalCount} {totalCount === 1 ? 'recipe' : 'recipes'}
-              {categorySlug ? ` in ${categories.data?.find((category) => category.slug === categorySlug)?.name ?? categorySlug}` : ''}
+              {categorySlug
+                ? ` in ${categories.data?.find((category) => category.slug === categorySlug)?.name ?? categorySlug}`
+                : ''}
             </p>
           )}
 
@@ -249,13 +333,20 @@ export function RecipesPage() {
 
         <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
           <RecipeList
-            recipes={recipes.data?.content ?? []}
+            recipes={recipeRows}
             isLoading={recipes.isLoading}
             selectedId={selectedId}
             selectable={selectMode}
             checkedIds={selectedIds}
             onToggle={toggleSelect}
           />
+          {hasNextPage && (
+            <div ref={loadMoreRef} className="flex justify-center px-3 pb-4">
+              <Button variant="ghost" size="sm" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
+                {isFetchingNextPage ? 'Loading…' : 'Load more'}
+              </Button>
+            </div>
+          )}
         </div>
 
         {dragging && (
@@ -273,9 +364,7 @@ export function RecipesPage() {
           <RecipeDetail id={selectedId} />
         ) : (
           <div className="grid h-full place-items-center px-8 text-center">
-            <p className="max-w-xs text-sm text-muted-foreground">
-              Pick a recipe to see its ingredients and method.
-            </p>
+            <p className="max-w-xs text-sm text-muted-foreground">Pick a recipe to see its ingredients and method.</p>
           </div>
         )}
       </section>

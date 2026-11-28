@@ -73,3 +73,46 @@ export function useTestProxy() {
     mutationFn: (input: ProxySetting) => api.post<ProxyTestResult>('/api/admin/settings/proxy/test', input),
   });
 }
+
+export type BackupKind = 'AUTO' | 'MANUAL' | 'PRE_RESTORE';
+
+export interface BackupInfo {
+  name: string;
+  kind: BackupKind;
+  sizeBytes: number;
+  createdAt: string;
+}
+
+export function useBackups(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'backups'],
+    queryFn: () => api.get<BackupInfo[]>('/api/admin/backups'),
+    enabled,
+  });
+}
+
+export function useCreateBackup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<BackupInfo>('/api/admin/backups'),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['admin', 'backups'] }),
+  });
+}
+
+export function useDeleteBackup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => api.delete<void>(`/api/admin/backups/${encodeURIComponent(name)}`),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['admin', 'backups'] }),
+  });
+}
+
+/** Restores either a backup already on the server (by name) or an uploaded .zip. */
+export function useRestoreBackup() {
+  return useMutation({
+    mutationFn: (source: { name: string } | { file: File }) =>
+      'file' in source
+        ? api.upload<void>('/api/admin/backups/restore', source.file)
+        : api.post<void>(`/api/admin/backups/${encodeURIComponent(source.name)}/restore`),
+  });
+}

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import type { ImportPreview, Page, RecipeDetail, RecipeSummary, RecipeUpsert, Category } from '@/lib/types';
 
@@ -11,14 +11,16 @@ export interface RecipeFilters {
   sort?: string;
 }
 
-function toQueryString(filters: RecipeFilters): string {
-  const params = new URLSearchParams();
-  Object.entries(filters).forEach(([key, value]) => {
+const PAGE_SIZE = 50;
+
+function toQueryString(params: object): string {
+  const search = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
     if (value !== undefined && value !== null && value !== '' && value !== false) {
-      params.set(key, String(value));
+      search.set(key, String(value));
     }
   });
-  const query = params.toString();
+  const query = search.toString();
   return query ? `?${query}` : '';
 }
 
@@ -26,10 +28,15 @@ export function useCategories() {
   return useQuery({ queryKey: ['categories'], queryFn: () => api.get<Category[]>('/api/categories') });
 }
 
+/** Pages through the list as the user scrolls; the previous result stays on screen while a new filter loads. */
 export function useRecipes(filters: RecipeFilters) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['recipes', filters],
-    queryFn: () => api.get<Page<RecipeSummary>>(`/api/recipes${toQueryString(filters)}`),
+    queryFn: ({ pageParam }) =>
+      api.get<Page<RecipeSummary>>(`/api/recipes${toQueryString({ ...filters, page: pageParam, size: PAGE_SIZE })}`),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.number + 1 < last.totalPages ? last.number + 1 : undefined),
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -177,7 +184,7 @@ export function useImportCommit() {
     mutationFn: (recipes: RecipeUpsert[]) => api.post<RecipeDetail[]>('/api/import/commit', { recipes }),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['recipes'] });
-      void client.invalidateQueries({ queryKey: ['tags'] });
+      void client.invalidateQueries({ queryKey: ['categories'] });
     },
   });
 }

@@ -211,4 +211,49 @@ class IngredientParserTest {
         assertThat(result.name()).isEqualTo("A generous glug of good olive oil");
         assertThat(result.quantityMin()).isNull();
     }
+
+    @Test
+    @DisplayName("Chinese unit glued to the name after a number")
+    void chineseGluedUnit() {
+        ParsedIngredient result = parser.parse("2大勺生抽");
+
+        assertQuantity(result.quantityMin(), "2");
+        assertThat(result.unit()).isEqualTo("大勺");
+        assertThat(result.canonicalUnit()).isEqualTo("tbsp");
+        assertThat(result.name()).isEqualTo("生抽");
+    }
+
+    @Test
+    @DisplayName("Chinese numerals before a unit; full-width comma splits the note")
+    void chineseNumerals() {
+        ParsedIngredient half = parser.parse("半个洋葱，切丝");
+        assertQuantity(half.quantityMin(), "0.5");
+        assertThat(half.canonicalUnit()).isEqualTo("个");
+        assertThat(half.name()).isEqualTo("洋葱");
+        assertThat(half.note()).isEqualTo("切丝");
+
+        assertQuantity(parser.parse("两瓣大蒜").quantityMin(), "2");
+        assertQuantity(parser.parse("十二片姜").quantityMin(), "12");
+        assertQuantity(parser.parse("二十五克糖").quantityMin(), "25");
+    }
+
+    @Test
+    @DisplayName("a name that merely starts with a numeral is left alone")
+    void chineseNumeralInName() {
+        ParsedIngredient result = parser.parse("五花肉 300克");
+
+        assertThat(result.quantityMin()).isNull();
+        assertThat(result.name()).isEqualTo("五花肉 300克");
+    }
+
+    @Test
+    @DisplayName("loose Chinese amounts become an unscalable note")
+    void chineseLooseAmount() {
+        ParsedIngredient result = parser.parse("盐少许");
+
+        assertThat(result.name()).isEqualTo("盐");
+        assertThat(result.note()).isEqualTo("少许");
+        assertThat(result.quantityMin()).isNull();
+        assertThat(result.scalable()).isFalse();
+    }
 }

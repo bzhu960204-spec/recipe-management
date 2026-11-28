@@ -18,15 +18,12 @@ export function useTemplates() {
 export function useTemplate(id: number | undefined, versionNo?: number) {
   return useQuery({
     queryKey: ['template', id, versionNo ?? 'current'],
-    queryFn: () =>
-      api.get<Template>(`/api/templates/${id}${versionNo === undefined ? '' : `?version=${versionNo}`}`),
+    queryFn: () => api.get<Template>(`/api/templates/${id}${versionNo === undefined ? '' : `?version=${versionNo}`}`),
     enabled: id !== undefined,
   });
 }
 
-function useTemplateMutation<TVariables>(
-  mutationFn: (variables: TVariables) => Promise<Template>,
-) {
+function useTemplateMutation<TVariables>(mutationFn: (variables: TVariables) => Promise<Template>) {
   const client = useQueryClient();
   return useMutation({
     mutationFn,

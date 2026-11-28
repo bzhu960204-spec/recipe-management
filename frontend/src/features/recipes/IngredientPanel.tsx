@@ -55,10 +55,7 @@ export function IngredientPanel({
   async function copyAll() {
     const lines = ingredients.map((ingredient) => {
       const amount = formatAmount(ingredient, factor);
-      return [amount, ingredient.name, ingredient.note ? `(${ingredient.note})` : '']
-        .filter(Boolean)
-        .join(' ')
-        .trim();
+      return [amount, ingredient.name, ingredient.note ? `(${ingredient.note})` : ''].filter(Boolean).join(' ').trim();
     });
     await navigator.clipboard.writeText(lines.join('\n'));
     setCopied(true);
@@ -68,7 +65,12 @@ export function IngredientPanel({
   return (
     <section className="space-y-3">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={cn('font-semibold', compact ? 'text-sm' : 'text-xs uppercase tracking-wider text-muted-foreground')}>
+        <h2
+          className={cn(
+            'font-semibold',
+            compact ? 'text-sm' : 'text-xs uppercase tracking-wider text-muted-foreground',
+          )}
+        >
           Ingredients
         </h2>
         {!compact && (
@@ -188,9 +190,7 @@ function IngredientRow({
           {amount && <span className="font-semibold tabular-nums">{amount} </span>}
           <span>{ingredient.name}</span>
           {ingredient.note && <span className="text-muted-foreground">, {ingredient.note}</span>}
-          {ingredient.optional && (
-            <Chip className="ml-2 align-middle text-[10px]">optional</Chip>
-          )}
+          {ingredient.optional && <Chip className="ml-2 align-middle text-[10px]">optional</Chip>}
           {!ingredient.scalable && ingredient.quantityMin !== null && (
             <Chip className="ml-2 align-middle text-[10px]">not scaled</Chip>
           )}

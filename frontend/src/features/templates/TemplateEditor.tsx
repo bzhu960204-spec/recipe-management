@@ -35,8 +35,7 @@ export function TemplateEditor({
       { id, schema, example: example.trim() || undefined, changelog: changelog.trim() },
       {
         onSuccess: onDone,
-        onError: (cause) =>
-          setError(cause instanceof ApiError ? cause.message : 'Could not save the version'),
+        onError: (cause) => setError(cause instanceof ApiError ? cause.message : 'Could not save the version'),
       },
     );
   }

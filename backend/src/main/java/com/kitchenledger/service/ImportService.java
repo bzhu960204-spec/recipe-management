@@ -32,7 +32,10 @@ public class ImportService {
             "title", "name", "description", "summary", "source", "sourceUrl", "sourceName", "sourceType",
             "url", "imageUrl", "image", "servings", "serves", "yield", "times", "prepMinutes", "cookMinutes",
             "totalMinutes", "prepTime", "cookTime", "totalTime", "difficulty", "category",
-            "ingredients", "steps", "instructions", "notes", "personalNotes", "favorite", "schemaVersion");
+            "ingredients", "steps", "instructions", "notes", "personalNotes", "tips", "favorite", "schemaVersion");
+
+    /** Marker written by the app's own JSON export (see frontend recipeExport.ts). */
+    private static final String APP_EXPORT_FORMAT = "kitchen-ledger/recipes";
 
     private static final int MAX_RECIPES_PER_IMPORT = 200;
 
@@ -53,10 +56,13 @@ public class ImportService {
             throw new BadRequestException("Import is limited to " + MAX_RECIPES_PER_IMPORT + " recipes at a time");
         }
 
+        // An LLM's "notes" are source tips; in the app's own export, "notes" are the cook's personal notes.
+        boolean appExport = root.isObject() && APP_EXPORT_FORMAT.equals(root.path("format").asText(null));
+
         List<ImportPreviewResponse.Item> items = new ArrayList<>();
         for (int index = 0; index < recipeNodes.size(); index++) {
             List<String> warnings = new ArrayList<>();
-            RecipeUpsertRequest recipe = toRecipe(recipeNodes.get(index), warnings);
+            RecipeUpsertRequest recipe = toRecipe(recipeNodes.get(index), appExport, warnings);
             items.add(new ImportPreviewResponse.Item(index, recipe, warnings));
         }
         return new ImportPreviewResponse(items.size(), items);
@@ -92,11 +98,10 @@ public class ImportService {
         return nodes;
     }
 
-    private RecipeUpsertRequest toRecipe(JsonNode node, List<String> warnings) {
+    private RecipeUpsertRequest toRecipe(JsonNode node, boolean appExport, List<String> warnings) {
         if (!node.isObject()) {
             warnings.add("Entry is not a JSON object and was skipped");
-            return new RecipeUpsertRequest("Untitled recipe", null, null, null, null, null, null, null, null,
-                    null, null, List.of(), List.of(), node.toString());
+            return placeholder(node);
         }
 
         reportUnknownKeys(node, warnings);
@@ -106,6 +111,9 @@ public class ImportService {
             title = "Untitled recipe";
             warnings.add("Missing title; set a placeholder");
         }
+
+        String personalNotes = appExport ? text(node, "notes", "personalNotes") : text(node, "personalNotes");
+        String tips = appExport ? text(node, "tips") : text(node, "tips", "notes");
 
         return new RecipeUpsertRequest(
                 title,
@@ -117,11 +125,17 @@ public class ImportService {
                 readTimes(node, warnings),
                 readDifficulty(node, warnings),
                 node.path("favorite").asBoolean(false),
-                text(node, "notes", "personalNotes"),
+                personalNotes,
+                tips,
                 readCategory(node),
                 readIngredients(node, warnings),
                 readSteps(node, warnings),
                 node.toString());
+    }
+
+    private static RecipeUpsertRequest placeholder(JsonNode node) {
+        return new RecipeUpsertRequest("Untitled recipe", null, null, null, null, null, null, null, null,
+                null, null, null, List.of(), List.of(), node.toString());
     }
 
     private void reportUnknownKeys(JsonNode node, List<String> warnings) {

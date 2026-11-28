@@ -19,10 +19,13 @@ public class CategoryService {
 
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final ImageStorageService imageStorage;
 
-    public CategoryService(CategoryRepository categoryRepository, UserRepository userRepository) {
+    public CategoryService(
+            CategoryRepository categoryRepository, UserRepository userRepository, ImageStorageService imageStorage) {
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
+        this.imageStorage = imageStorage;
     }
 
     @Transactional(readOnly = true)
@@ -56,7 +59,11 @@ public class CategoryService {
             category.setColorToken(colorToken.isBlank() ? null : colorToken);
         }
         if (coverImageKey != null) {
+            String previous = category.getCoverImageKey();
             category.setCoverImageKey(coverImageKey.isBlank() ? null : coverImageKey);
+            if (previous != null && !previous.equals(category.getCoverImageKey())) {
+                imageStorage.deleteAfterCommit(previous);
+            }
         }
         return CategoryResponse.from(category, 0L);
     }
@@ -66,6 +73,7 @@ public class CategoryService {
         Category category = categoryRepository.findByIdAndOwnerId(categoryId, ownerId)
                 .orElseThrow(() -> new NotFoundException("Category not found"));
         categoryRepository.delete(category);
+        imageStorage.deleteAfterCommit(category.getCoverImageKey());
     }
 
     /**
@@ -81,6 +89,9 @@ public class CategoryService {
         String trimmed = name.trim();
         String slug = Slugs.of(trimmed);
         return categoryRepository.findByOwnerIdAndSlug(ownerId, slug)
+                // A slug computed under older rules (e.g. "item" for any Chinese name) would otherwise
+                // miss here and silently create a second category with the same name.
+                .or(() -> categoryRepository.findFirstByOwnerIdAndNameIgnoreCaseOrderByIdAsc(ownerId, trimmed))
                 .orElseGet(() -> {
                     User owner = userRepository.findById(ownerId)
                             .orElseThrow(() -> new NotFoundException("User not found"));

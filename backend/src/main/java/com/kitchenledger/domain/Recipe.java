@@ -20,6 +20,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Formula;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -88,6 +89,14 @@ public class Recipe {
     @Lob
     @Column(name = "personal_notes")
     private String personalNotes;
+
+    /** Advice that came with the source (substitutions, storage, warnings), kept apart from my own notes. */
+    @Lob
+    private String tips;
+
+    /** Read-only count so list pages never load every ingredient row just to show a number. */
+    @Formula("(select count(*) from recipe_ingredients ri where ri.recipe_id = id)")
+    private int ingredientCount;
 
     @Lob
     @Column(name = "import_payload")

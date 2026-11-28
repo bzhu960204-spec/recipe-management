@@ -14,6 +14,9 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     Optional<Category> findByOwnerIdAndSlug(Long ownerId, String slug);
 
+    /** Fallback for categories whose slug predates the current slug rules. */
+    Optional<Category> findFirstByOwnerIdAndNameIgnoreCaseOrderByIdAsc(Long ownerId, String name);
+
     Optional<Category> findByIdAndOwnerId(Long id, Long ownerId);
 
     /** Categories with no recipes are absent from the result; callers default them to zero. */

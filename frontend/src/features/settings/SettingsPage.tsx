@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/primitives';
 import { UsersSection } from '@/features/admin/UsersSection';
+import { BackupSection } from '@/features/admin/BackupSection';
 import { ServerProxySection } from '@/features/admin/ServerProxySection';
 import { ApiError, api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -55,7 +56,9 @@ export function SettingsPage() {
                 onClick={() => setTheme(theme.id)}
                 className={cn(
                   'rounded-[var(--radius-card)] border p-3 text-left transition-colors',
-                  themeId === theme.id ? 'border-primary bg-accent text-accent-foreground' : 'border-border hover:bg-muted',
+                  themeId === theme.id
+                    ? 'border-primary bg-accent text-accent-foreground'
+                    : 'border-border hover:bg-muted',
                 )}
               >
                 <span className="block text-sm font-semibold">{theme.label}</span>
@@ -101,11 +104,7 @@ export function SettingsPage() {
                 {message.text}
               </p>
             )}
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={!currentPassword || newPassword.length < 8}
-            >
+            <Button type="submit" variant="primary" disabled={!currentPassword || newPassword.length < 8}>
               Update password
             </Button>
           </form>
@@ -113,6 +112,7 @@ export function SettingsPage() {
 
         {user?.role === 'ADMIN' && (
           <>
+            <BackupSection />
             <ServerProxySection />
             <UsersSection currentUserId={user.id} />
           </>

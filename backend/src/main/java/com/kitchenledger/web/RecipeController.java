@@ -4,6 +4,7 @@ import com.kitchenledger.domain.Difficulty;
 import com.kitchenledger.security.CurrentUser;
 import com.kitchenledger.service.ImageStorageService;
 import com.kitchenledger.service.RecipeService;
+import com.kitchenledger.service.SourceThumbnailService;
 import com.kitchenledger.web.dto.RecipeDetailResponse;
 import com.kitchenledger.web.dto.RecipeSummaryResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
@@ -33,10 +34,13 @@ public class RecipeController {
 
     private final RecipeService recipeService;
     private final ImageStorageService imageStorage;
+    private final SourceThumbnailService sourceThumbnails;
 
-    public RecipeController(RecipeService recipeService, ImageStorageService imageStorage) {
+    public RecipeController(
+            RecipeService recipeService, ImageStorageService imageStorage, SourceThumbnailService sourceThumbnails) {
         this.recipeService = recipeService;
         this.imageStorage = imageStorage;
+        this.sourceThumbnails = sourceThumbnails;
     }
 
     @GetMapping
@@ -97,7 +101,11 @@ public class RecipeController {
 
     @PostMapping("/{id}/image/from-source")
     public RecipeDetailResponse imageFromSource(@PathVariable Long id) {
-        return recipeService.setImageFromSource(CurrentUser.requireId(), id);
+        Long ownerId = CurrentUser.requireId();
+        // The download can take seconds, so it runs before (not inside) the transaction that saves the key.
+        String sourceUrl = recipeService.get(ownerId, id).sourceUrl();
+        String key = imageStorage.store(sourceThumbnails.fetchYouTubeThumbnail(sourceUrl));
+        return recipeService.setImageKey(ownerId, id, key);
     }
 
     @DeleteMapping("/{id}/image")
@@ -114,6 +122,7 @@ public class RecipeController {
         Sort.Direction direction = parts.length > 1 && parts[1].equalsIgnoreCase("asc")
                 ? Sort.Direction.ASC
                 : Sort.Direction.DESC;
+        // NULLs (e.g. recipes without a time) sort last via hibernate.order_by.default_null_ordering.
         return Sort.by(direction, property);
     }
 

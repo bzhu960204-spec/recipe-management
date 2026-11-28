@@ -4,6 +4,9 @@ import com.kitchenledger.domain.Category;
 import com.kitchenledger.domain.Difficulty;
 import com.kitchenledger.domain.Recipe;
 import com.kitchenledger.domain.RecipeIngredient;
+import com.kitchenledger.domain.RecipeStep;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
@@ -11,6 +14,8 @@ import org.springframework.data.jpa.domain.Specification;
 import java.util.Locale;
 
 public final class RecipeSpecifications {
+
+    private static final char LIKE_ESCAPE = '\\';
 
     private RecipeSpecifications() {
     }
@@ -20,27 +25,50 @@ public final class RecipeSpecifications {
     }
 
     /**
-     * Matches the title, the description or any ingredient name.
-     * Uses EXISTS rather than a join so a recipe never appears twice in the result page.
+     * Matches the title, description, source name, personal notes, or any ingredient name or step text.
+     * Uses EXISTS rather than joins so a recipe never appears twice in the result page.
      */
     public static Specification<Recipe> matchesText(String text) {
         if (text == null || text.isBlank()) {
             return null;
         }
-        String pattern = "%" + text.trim().toLowerCase(Locale.ROOT) + "%";
+        String pattern = "%" + escapeLike(text.trim().toLowerCase(Locale.ROOT)) + "%";
         return (root, query, cb) -> {
             Subquery<Long> ingredientMatch = query.subquery(Long.class);
             var ingredient = ingredientMatch.from(RecipeIngredient.class);
             ingredientMatch.select(cb.literal(1L))
                     .where(cb.and(
                             cb.equal(ingredient.get("recipe"), root),
-                            cb.like(cb.lower(ingredient.get("name")), pattern)));
+                            cb.like(cb.lower(ingredient.get("name")), pattern, LIKE_ESCAPE)));
+
+            Subquery<Long> stepMatch = query.subquery(Long.class);
+            var step = stepMatch.from(RecipeStep.class);
+            stepMatch.select(cb.literal(1L))
+                    .where(cb.and(
+                            cb.equal(step.get("recipe"), root),
+                            cb.like(lowerClob(cb, step.get("instruction")), pattern, LIKE_ESCAPE)));
 
             return cb.or(
-                    cb.like(cb.lower(root.get("title")), pattern),
-                    cb.like(cb.lower(cb.coalesce(root.get("sourceName"), "")), pattern),
-                    cb.exists(ingredientMatch));
+                    cb.like(cb.lower(root.get("title")), pattern, LIKE_ESCAPE),
+                    cb.like(lowerClob(cb, root.get("description")), pattern, LIKE_ESCAPE),
+                    cb.like(cb.lower(cb.coalesce(root.get("sourceName"), "")), pattern, LIKE_ESCAPE),
+                    cb.like(lowerClob(cb, root.get("personalNotes")), pattern, LIKE_ESCAPE),
+                    cb.exists(ingredientMatch),
+                    cb.exists(stepMatch));
         };
+    }
+
+    /**
+     * Hibernate refuses lower() on CLOB-mapped columns; H2's LCASE alias is passed through as-is.
+     * A NULL column simply fails the LIKE, which is what we want.
+     */
+    private static Expression<String> lowerClob(CriteriaBuilder cb, Expression<String> column) {
+        return cb.function("LCASE", String.class, column);
+    }
+
+    /** Makes the user's % and _ literal instead of LIKE wildcards. */
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     public static Specification<Recipe> hasCategorySlug(String slug) {

@@ -3,7 +3,8 @@ import { detailToUpsert } from '@/lib/recipeUpsert';
 import type { RecipeDetail, RecipeUpsert } from '@/lib/types';
 
 const EXPORT_FORMAT = 'kitchen-ledger/recipes';
-const EXPORT_VERSION = 1;
+/** v2 added `tips`; in this format `notes` always means the cook's personal notes. */
+const EXPORT_VERSION = 2;
 
 export interface RecipeExportFile {
   format: typeof EXPORT_FORMAT;

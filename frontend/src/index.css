@@ -63,9 +63,9 @@
     letter-spacing: var(--kl-display-tracking, -0.02em);
   }
 
-  /* Keeps Cook Mode readable at arm's length without a second stylesheet. */
+  /* Keeps Cook Mode readable at arm's length; --cook-font-scale is the Cook Mode text-size setting. */
   .cook-mode-text {
-    font-size: clamp(1.125rem, 1.6vw + 0.75rem, 1.5rem);
+    font-size: calc(clamp(1.125rem, 1.6vw + 0.75rem, 1.5rem) * var(--cook-font-scale, 1));
     line-height: 1.65;
   }
 }

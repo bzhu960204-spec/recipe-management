@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Archive, Check, Copy, Files, History, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, Chip, Skeleton } from '@/components/ui/primitives';
+import { confirmAction } from '@/lib/confirm';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { TemplateEditor } from './TemplateEditor';
@@ -67,9 +68,7 @@ export function TemplateDetail({
           {template.builtin && <Chip>built-in</Chip>}
           {template.archived && <Chip>archived</Chip>}
         </div>
-        {template.description && (
-          <p className="mt-1 text-sm text-muted-foreground">{template.description}</p>
-        )}
+        {template.description && <p className="mt-1 text-sm text-muted-foreground">{template.description}</p>}
       </header>
 
       <nav className="mb-4 flex flex-wrap gap-1 border-b border-border">
@@ -156,17 +155,13 @@ export function TemplateDetail({
             <Card key={entry.versionNo} className="flex flex-wrap items-center gap-2 p-3">
               <Chip active={entry.versionNo === template.currentVersionNo}>v{entry.versionNo}</Chip>
               <span className="text-sm">{entry.changelog ?? 'No note'}</span>
-              <span className="text-xs text-muted-foreground">
-                {new Date(entry.createdAt).toLocaleString()}
-              </span>
+              <span className="text-xs text-muted-foreground">{new Date(entry.createdAt).toLocaleString()}</span>
               <Button
                 size="sm"
                 variant="ghost"
                 className="ml-auto"
                 onClick={() => {
-                  setViewingVersion(
-                    entry.versionNo === template.currentVersionNo ? undefined : entry.versionNo,
-                  );
+                  setViewingVersion(entry.versionNo === template.currentVersionNo ? undefined : entry.versionNo);
                   setTab('schema');
                 }}
               >
@@ -213,8 +208,14 @@ export function TemplateDetail({
             variant="ghost"
             size="sm"
             className="text-destructive"
-            onClick={() => {
-              if (!window.confirm(`Delete "${template.name}"? Every version goes with it.`)) return;
+            onClick={async () => {
+              const ok = await confirmAction({
+                title: `Delete "${template.name}"?`,
+                description: 'Every version goes with it.',
+                confirmLabel: 'Delete',
+                destructive: true,
+              });
+              if (!ok) return;
               remove.mutate(id, { onSuccess: onDeleted, onError: fail });
             }}
           >
@@ -235,15 +236,7 @@ function CodeBlock({ text }: { text: string }) {
   );
 }
 
-function CopyButton({
-  text,
-  label,
-  variant,
-}: {
-  text: string;
-  label: string;
-  variant: 'primary' | 'outline';
-}) {
+function CopyButton({ text, label, variant }: { text: string; label: string; variant: 'primary' | 'outline' }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {

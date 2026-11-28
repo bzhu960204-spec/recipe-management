@@ -5,6 +5,8 @@ import com.kitchenledger.web.error.BadRequestException;
 import com.kitchenledger.web.error.NotFoundException;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -45,6 +47,16 @@ public class ImageStorageService {
     @PostConstruct
     void ensureRoot() throws IOException {
         Files.createDirectories(root);
+    }
+
+    /** Directory holding every uploaded image; used by backup/restore. */
+    public Path root() {
+        return root;
+    }
+
+    /** True for keys of the exact shape this class generates ({@code ab/<32 hex>.ext}). */
+    public static boolean isValidKey(String key) {
+        return key != null && SAFE_KEY.matcher(key).matches();
     }
 
     public String store(MultipartFile file) {
@@ -109,6 +121,26 @@ public class ImageStorageService {
             throw new NotFoundException("Image not found");
         }
         return path;
+    }
+
+    /**
+     * Deletes the file only once the surrounding transaction commits, so a rollback never leaves the
+     * database pointing at a file that is already gone. Outside a transaction it deletes immediately.
+     */
+    public void deleteAfterCommit(String key) {
+        if (key == null) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            deleteQuietly(key);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                deleteQuietly(key);
+            }
+        });
     }
 
     public void deleteQuietly(String key) {

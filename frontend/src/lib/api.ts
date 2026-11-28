@@ -69,6 +69,26 @@ export const api = {
   },
 };
 
+/** Downloads a file through the authenticated API and hands it to the browser as a download. */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(path, { headers, credentials: 'same-origin' });
+  if (!response.ok) throw await toError(response);
+
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
 /** Uploaded images win over the source URL, matching what the editor implies. */
 export function imageSrc(imageKey?: string | null, imageUrl?: string | null): string | null {
   if (imageKey) return `/api/images/${imageKey}`;

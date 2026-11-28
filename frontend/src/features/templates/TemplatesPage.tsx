@@ -20,11 +20,12 @@ export function TemplatesPage() {
   const [creating, setCreating] = useState(false);
 
   const items = templates.data ?? [];
+  const firstId = items[0]?.id;
 
   // The built-in template is seeded on the first list call, so there is always something to show.
   useEffect(() => {
-    if (selectedId === null && items.length > 0) setSelectedId(items[0].id);
-  }, [items, selectedId]);
+    if (selectedId === null && firstId !== undefined) setSelectedId(firstId);
+  }, [firstId, selectedId]);
 
   return (
     <div className="flex h-full overflow-hidden">
@@ -72,10 +73,7 @@ export function TemplatesPage() {
       <div className="min-w-0 flex-1 overflow-y-auto scrollbar-thin">
         <div className="mx-auto max-w-3xl px-5 py-6">
           <div className="mb-4 md:hidden">
-            <Select
-              value={selectedId ?? ''}
-              onChange={(event) => setSelectedId(Number(event.target.value))}
-            >
+            <Select value={selectedId ?? ''} onChange={(event) => setSelectedId(Number(event.target.value))}>
               {items.map((template) => (
                 <option key={template.id} value={template.id}>
                   {template.name} · v{template.currentVersionNo}
@@ -87,11 +85,7 @@ export function TemplatesPage() {
           {selectedId === null ? (
             <p className="text-sm text-muted-foreground">Select a template.</p>
           ) : (
-            <TemplateDetail
-              id={selectedId}
-              onSelect={setSelectedId}
-              onDeleted={() => setSelectedId(null)}
-            />
+            <TemplateDetail id={selectedId} onSelect={setSelectedId} onDeleted={() => setSelectedId(null)} />
           )}
         </div>
       </div>
@@ -130,13 +124,7 @@ function TemplateListItem({
   );
 }
 
-function CreateTemplateForm({
-  onCancel,
-  onCreated,
-}: {
-  onCancel: () => void;
-  onCreated: (id: number) => void;
-}) {
+function CreateTemplateForm({ onCancel, onCreated }: { onCancel: () => void; onCreated: (id: number) => void }) {
   const create = useCreateTemplate();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -148,8 +136,7 @@ function CreateTemplateForm({
       { name: name.trim(), description: description.trim(), schema: STARTER_SCHEMA },
       {
         onSuccess: (template) => onCreated(template.id),
-        onError: (cause) =>
-          setError(cause instanceof ApiError ? cause.message : 'Could not create the template'),
+        onError: (cause) => setError(cause instanceof ApiError ? cause.message : 'Could not create the template'),
       },
     );
   }
@@ -173,8 +160,7 @@ function CreateTemplateForm({
         </Button>
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Starts from a stub. To build on an existing prompt, use <Chip className="px-1.5 py-0">Duplicate</Chip>{' '}
-        instead.
+        Starts from a stub. To build on an existing prompt, use <Chip className="px-1.5 py-0">Duplicate</Chip> instead.
       </p>
     </Card>
   );

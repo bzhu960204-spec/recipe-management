@@ -2,8 +2,8 @@ import type { RecipeDetail, RecipeUpsert } from './types';
 
 /**
  * Round-trips a saved recipe back into the write shape.
- * `imageKey` and `notes` must survive the trip: the API replaces both on every PUT,
- * so dropping them here would silently wipe an uploaded photo or the personal notes.
+ * `imageKey`, `notes` and `tips` must survive the trip: the API replaces them on every PUT,
+ * so dropping one here would silently wipe an uploaded photo, the personal notes or the source tips.
  */
 export function detailToUpsert(detail: RecipeDetail): RecipeUpsert {
   const refById = new Map<number, string>();
@@ -30,6 +30,7 @@ export function detailToUpsert(detail: RecipeDetail): RecipeUpsert {
     difficulty: detail.difficulty,
     favorite: detail.favorite,
     notes: detail.personalNotes ?? null,
+    tips: detail.tips ?? null,
     category: detail.category?.name ?? null,
     ingredients: detail.ingredients.map((ingredient) => ({
       ref: ingredient.refKey ?? null,
@@ -50,9 +51,7 @@ export function detailToUpsert(detail: RecipeDetail): RecipeUpsert {
       durationSeconds: step.durationSeconds,
       temperatureC: step.temperatureC,
       imageUrl: step.imageUrl ?? null,
-      uses: step.usedIngredientIds
-        .map((id) => refById.get(id))
-        .filter((ref): ref is string => ref !== undefined),
+      uses: step.usedIngredientIds.map((id) => refById.get(id)).filter((ref): ref is string => ref !== undefined),
     })),
   };
 }
