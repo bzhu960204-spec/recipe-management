@@ -182,8 +182,10 @@ export function IngredientsTab({
           <p className="text-xs text-muted-foreground">
             One line per ingredient. Start a line with <code className="rounded bg-muted px-1">#</code> for a section.
             The amount can be a fraction or range (<code className="rounded bg-muted px-1">1/2</code>,{' '}
-            <code className="rounded bg-muted px-1">1~2</code>); put a note in (parentheses); end a line with{' '}
-            <code className="rounded bg-muted px-1">?</code> to mark it optional.
+            <code className="rounded bg-muted px-1">1~2</code>) or a Chinese number before a unit (
+            <code className="rounded bg-muted px-1">两大勺</code>, <code className="rounded bg-muted px-1">半个</code>);
+            put a note in (parentheses); end a line with <code className="rounded bg-muted px-1">?</code> to mark it
+            optional.
           </p>
           <Textarea
             rows={6}

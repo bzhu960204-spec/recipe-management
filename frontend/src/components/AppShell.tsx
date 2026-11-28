@@ -1,5 +1,7 @@
+import { Suspense } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { BookOpen, CalendarDays, ChefHat, Download, FileCode2, Settings, ShoppingCart } from 'lucide-react';
+import { PageFallback } from '@/components/PageFallback';
 import { cn } from '@/lib/utils';
 import { ThemeMenu } from '@/components/ThemeMenu';
 import { useShoppingCount } from '@/features/shopping/queries';
@@ -39,7 +41,10 @@ export function AppShell() {
       </nav>
 
       <main className="min-w-0 flex-1 overflow-hidden pb-14 md:pb-0">
-        <Outlet />
+        {/* Pages load on first visit; the navigation stays put meanwhile. */}
+        <Suspense fallback={<PageFallback />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex h-14 items-stretch border-t border-border bg-card md:hidden">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -26,7 +26,6 @@ import type { Difficulty, ImportPreview } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { usePantryStore } from '@/stores/pantry';
 import { ImportConfirmDialog } from './ImportConfirmDialog';
-import { ManageCategoriesDialog } from './ManageCategoriesDialog';
 import { RecipeDetail } from './RecipeDetail';
 import { RecipeGrid } from './RecipeGrid';
 import { RecipeList, CategoryFilterRow } from './RecipeList';
@@ -40,6 +39,11 @@ import {
   useRecipes,
   useCategories,
 } from './queries';
+
+// Drag-and-drop (@dnd-kit) is only needed here, so the dialog loads when it is first opened.
+const ManageCategoriesDialog = lazy(() =>
+  import('./ManageCategoriesDialog').then((m) => ({ default: m.ManageCategoriesDialog })),
+);
 
 const DURATION_FILTERS = [
   { label: '≤ 15 min', value: 15 },
@@ -561,13 +565,15 @@ export function RecipesPage() {
       </section>
 
       {managing && (
-        <ManageCategoriesDialog
-          categories={categories.data ?? []}
-          onClose={() => setManaging(false)}
-          onRemoved={(slug) => {
-            if (slug === categorySlug) setParam('category', undefined);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ManageCategoriesDialog
+            categories={categories.data ?? []}
+            onClose={() => setManaging(false)}
+            onRemoved={(slug) => {
+              if (slug === categorySlug) setParam('category', undefined);
+            }}
+          />
+        </Suspense>
       )}
 
       {importPreview && (

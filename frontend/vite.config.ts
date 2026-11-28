@@ -22,4 +22,17 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Libraries change far less often than the app; a separate chunk stays cached across releases.
+        manualChunks(id) {
+          if (/node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/.test(id))
+            return 'react';
+          if (/node_modules[\\/]@tanstack[\\/]/.test(id)) return 'query';
+          return undefined;
+        },
+      },
+    },
+  },
 });

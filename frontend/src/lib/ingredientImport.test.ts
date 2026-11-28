@@ -60,4 +60,19 @@ describe('parseIngredientImport', () => {
   it('ignores blank lines', () => {
     expect(parseIngredientImport('\n\n1 tsp salt\n\n')).toHaveLength(1);
   });
+
+  it('reads Chinese numerals before a unit, at the start or the end of the line', () => {
+    expect(parseIngredientImport('两大勺 生抽')[0]).toMatchObject({ quantity: '2', unit: '大勺', name: '生抽' });
+    expect(parseIngredientImport('半个洋葱')[0]).toMatchObject({ quantity: '0.5', unit: '个', name: '洋葱' });
+    expect(parseIngredientImport('鸡蛋 两个')[0]).toMatchObject({ quantity: '2', unit: '个', name: '鸡蛋' });
+    expect(parseIngredientImport('猪肉二两')[0]).toMatchObject({ quantity: '2', unit: '两', name: '猪肉' });
+    expect(parseIngredientImport('十二片 姜')[0]).toMatchObject({ quantity: '12', unit: '片', name: '姜' });
+    expect(parseIngredientImport('八角 二十五粒')[0]).toMatchObject({ quantity: '25', unit: '粒', name: '八角' });
+  });
+
+  it('leaves names that only start or end with a numeral alone', () => {
+    expect(parseIngredientImport('五花肉')[0]).toMatchObject({ quantity: '', unit: '', name: '五花肉' });
+    expect(parseIngredientImport('十三香')[0]).toMatchObject({ quantity: '', unit: '', name: '十三香' });
+    expect(parseIngredientImport('两三个鸡蛋')[0]).toMatchObject({ quantity: '', name: '两三个鸡蛋' });
+  });
 });

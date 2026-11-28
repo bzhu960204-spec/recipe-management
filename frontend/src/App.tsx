@@ -1,18 +1,27 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
+import { PageFallback } from '@/components/PageFallback';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { RequireAuth } from '@/features/auth/RequireAuth';
-import { CookModePage } from '@/features/cook/CookModePage';
-import { WidthMatrixPage } from '@/features/dev/WidthMatrixPage';
-import { ImportPage } from '@/features/import/ImportPage';
-import { PlanPage } from '@/features/plan/PlanPage';
-import { RecipeEditorPage } from '@/features/recipes/RecipeEditorPage';
 import { RecipesPage } from '@/features/recipes/RecipesPage';
-import { SettingsPage } from '@/features/settings/SettingsPage';
-import { ShoppingPage } from '@/features/shopping/ShoppingPage';
-import { TemplatesPage } from '@/features/templates/TemplatesPage';
 import { useAuthStore } from '@/stores/auth';
+
+// The recipe list is the landing page and stays in the main bundle; every other page loads on first visit.
+const CookModePage = lazy(() => import('@/features/cook/CookModePage').then((m) => ({ default: m.CookModePage })));
+const WidthMatrixPage = lazy(() =>
+  import('@/features/dev/WidthMatrixPage').then((m) => ({ default: m.WidthMatrixPage })),
+);
+const ImportPage = lazy(() => import('@/features/import/ImportPage').then((m) => ({ default: m.ImportPage })));
+const PlanPage = lazy(() => import('@/features/plan/PlanPage').then((m) => ({ default: m.PlanPage })));
+const RecipeEditorPage = lazy(() =>
+  import('@/features/recipes/RecipeEditorPage').then((m) => ({ default: m.RecipeEditorPage })),
+);
+const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const ShoppingPage = lazy(() => import('@/features/shopping/ShoppingPage').then((m) => ({ default: m.ShoppingPage })));
+const TemplatesPage = lazy(() =>
+  import('@/features/templates/TemplatesPage').then((m) => ({ default: m.TemplatesPage })),
+);
 
 export default function App() {
   const refresh = useAuthStore((state) => state.refresh);
@@ -30,7 +39,9 @@ export default function App() {
           path="/recipes/:id/cook"
           element={
             <RequireAuth>
-              <CookModePage />
+              <Suspense fallback={<PageFallback />}>
+                <CookModePage />
+              </Suspense>
             </RequireAuth>
           }
         />
@@ -39,7 +50,9 @@ export default function App() {
             path="/dev/widths"
             element={
               <RequireAuth>
-                <WidthMatrixPage />
+                <Suspense fallback={<PageFallback />}>
+                  <WidthMatrixPage />
+                </Suspense>
               </RequireAuth>
             }
           />

@@ -136,6 +136,42 @@ const UNIT_PREFIX_RE = new RegExp(
   'i',
 );
 
+// Chinese numerals count only right before a Chinese unit ("两大勺", "鸡蛋 两个", "猪肉二两"), the same
+// rule as the backend IngredientParser, so a name that merely starts with one ("五花肉") stays intact.
+const CJK_NUMERAL = '(?:半|[一二两三四五六七八九十]{1,3})';
+const CJK_UNIT_ALT = UNITS.filter((unit) => !/^[A-Za-z.]+$/.test(unit))
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRe)
+  .join('|');
+const CJK_LEADING_RE = new RegExp(`^(${CJK_NUMERAL})(${CJK_UNIT_ALT})\\s*(.+)$`);
+const CJK_TRAILING_RE = new RegExp(`^(.+?)\\s*(${CJK_NUMERAL})(${CJK_UNIT_ALT})$`);
+const CJK_DIGITS = '零一二三四五六七八九';
+
+/** 半, 一–九, 两, 十, 十二, 二十, 二十五; NaN for anything else. */
+export function cjkNumber(text: string): number {
+  if (text === '半') return 0.5;
+  const normalized = text.replace(/两/g, '二');
+  const ten = normalized.indexOf('十');
+  if (ten < 0) return normalized.length === 1 ? CJK_DIGITS.indexOf(normalized) : NaN;
+  const tens = ten === 0 ? 1 : CJK_DIGITS.indexOf(normalized[0]);
+  const ones = ten === normalized.length - 1 ? 0 : CJK_DIGITS.indexOf(normalized[ten + 1]);
+  if (ten > 1 || normalized.length > ten + 2 || tens < 1 || ones < 0) return NaN;
+  return tens * 10 + ones;
+}
+
+/** A Chinese amount at the start or end of the line, or null. */
+function parseCjkAmount(core: string): { quantity: string; unit: string; name: string } | null {
+  const leading = CJK_LEADING_RE.exec(core);
+  if (leading && Number.isFinite(cjkNumber(leading[1]))) {
+    return { quantity: toAmount(cjkNumber(leading[1])), unit: leading[2], name: leading[3].trim() };
+  }
+  const trailing = CJK_TRAILING_RE.exec(core);
+  if (trailing && Number.isFinite(cjkNumber(trailing[2]))) {
+    return { quantity: toAmount(cjkNumber(trailing[2])), unit: trailing[3], name: trailing[1].trim() };
+  }
+  return null;
+}
+
 function numValue(token: string): number {
   const value = token.trim();
   let match = /^(\d+)\s+(\d+)\/(\d+)$/.exec(value);
@@ -196,7 +232,12 @@ function parseLine(line: string, section: string): ParsedIngredient | null {
   let name = core;
 
   const matches = [...core.matchAll(AMOUNT_RE)];
-  if (matches.length > 0) {
+  const cjk = matches.length === 0 ? parseCjkAmount(core) : null;
+  if (cjk) {
+    quantity = cjk.quantity;
+    unit = cjk.unit;
+    name = cjk.name;
+  } else if (matches.length > 0) {
     const first = matches[0];
     if (first.index === 0) {
       const amount = parseAmount(first[0]);
