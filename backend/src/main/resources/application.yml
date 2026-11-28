@@ -77,6 +77,10 @@ kitchen-ledger:
     base-url: ${KL_LLM_BASE_URL:}
     api-key: ${KL_LLM_API_KEY:}
     model: ${KL_LLM_MODEL:}
+  # Getting YouTube subtitles on the Import page runs yt-dlp (https://github.com/yt-dlp/yt-dlp).
+  # Normally set under Settings → Subtitles; this environment variable wins when set.
+  subtitles:
+    ytdlp-path: ${KL_YTDLP_PATH:}
 
 logging:
   level:

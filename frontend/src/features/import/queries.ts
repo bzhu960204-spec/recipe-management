@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { ImportExtractResult, LlmStatus } from '@/lib/types';
+import type { ImportExtractResult, LlmStatus, Subtitles } from '@/lib/types';
 
 export const LLM_STATUS_KEY = ['llm-status'] as const;
 
@@ -29,4 +29,21 @@ export function cancelExtraction(requestId: string): Promise<void> {
 /** Not crypto.randomUUID: that is missing on plain-http LAN addresses, which phones use. */
 export function newRequestId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** Whether an admin has set up yt-dlp, so the Import page can offer "Get subtitles". */
+export function useSubtitleStatus() {
+  return useQuery({
+    queryKey: ['subtitle-status'],
+    queryFn: () => api.get<{ enabled: boolean }>('/api/import/subtitles'),
+  });
+}
+
+export function fetchSubtitles(url: string, requestId: string, signal: AbortSignal): Promise<Subtitles> {
+  return api.post<Subtitles>('/api/import/subtitles', { url, requestId }, { signal });
+}
+
+/** Best effort, like cancelExtraction: stops yt-dlp on the server. */
+export function cancelSubtitles(requestId: string): Promise<void> {
+  return api.post<void>(`/api/import/subtitles/${requestId}/cancel`).catch(() => undefined);
 }

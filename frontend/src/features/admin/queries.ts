@@ -123,6 +123,53 @@ export function useTestLlm() {
   });
 }
 
+/** Settings → Subtitles: where yt-dlp is. `pathFromEnvironment` means KL_YTDLP_PATH decides. */
+export interface SubtitleSetting {
+  ytdlpPath: string | null;
+  pathFromEnvironment: boolean;
+  useProxy: boolean;
+  languages: string[];
+}
+
+export interface SubtitleSettingInput {
+  ytdlpPath: string | null;
+  useProxy: boolean;
+  /** Comma-separated, e.g. "zh-Hans, zh, en"; blank means the default. */
+  languages: string;
+}
+
+export function useSubtitleSetting(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'subtitles'],
+    queryFn: () => api.get<SubtitleSetting>('/api/admin/settings/subtitles'),
+    enabled,
+  });
+}
+
+export function useUpdateSubtitleSetting() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SubtitleSettingInput) => api.put<SubtitleSetting>('/api/admin/settings/subtitles', input),
+    onSuccess: (data) => {
+      client.setQueryData(['admin', 'subtitles'], data);
+      // The Import page shows "Get subtitles" from this.
+      void client.invalidateQueries({ queryKey: ['subtitle-status'] });
+    },
+  });
+}
+
+export function useTestYtDlp() {
+  return useMutation({
+    mutationFn: (input: SubtitleSettingInput) => api.post<ProxyTestResult>('/api/admin/settings/subtitles/test', input),
+  });
+}
+
+export function useUpdateYtDlp() {
+  return useMutation({
+    mutationFn: () => api.post<ProxyTestResult>('/api/admin/settings/subtitles/update'),
+  });
+}
+
 export type BackupKind = 'AUTO' | 'MANUAL' | 'PRE_RESTORE';
 
 export interface BackupInfo {

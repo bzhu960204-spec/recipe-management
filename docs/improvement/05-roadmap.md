@@ -108,8 +108,8 @@
 
 候选项按价值排序。每一项先写设计文档，确认后再实施。
 
-**1. 自动获取 YouTube 字幕**：[designs/youtube-subtitles.md](./designs/youtube-subtitles.md)（草稿，待确认第 8 节的 Y1–Y5）
-- [ ] 填入 YouTube 链接后一键获取字幕（带时间戳），再用内置 LLM 抽取
+**1. 自动获取 YouTube 字幕**：[designs/youtube-subtitles.md](./designs/youtube-subtitles.md)（✅ 已实施，实施记录见设计文档第 9 节；已用真实的 yt-dlp 和 YouTube 验证，接真实 LLM 的完整流程还需要你确认）
+- [x] 填入 YouTube 链接后一键获取字幕（带时间戳），再用内置 LLM 抽取
 
 **其他候选（还没有设计文档）**
 - [ ] 统计界面：做菜次数、常做的菜、评分趋势（U7.3 的接口已经有了）

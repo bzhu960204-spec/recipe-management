@@ -231,6 +231,18 @@ export interface ImportExtractResult extends ImportPreview {
   elapsedMs: number;
 }
 
+/** A YouTube video's subtitles as "[m:ss] …" lines for the source box. `auto`: YouTube's automatic captions. */
+export interface Subtitles {
+  videoId: string;
+  text: string;
+  language: string;
+  languageLabel: string;
+  auto: boolean;
+  title?: string | null;
+  channel?: string | null;
+  lineCount: number;
+}
+
 export type ImportAction = 'CREATE' | 'REPLACE' | 'SKIP';
 
 export interface ImportCommitItem {

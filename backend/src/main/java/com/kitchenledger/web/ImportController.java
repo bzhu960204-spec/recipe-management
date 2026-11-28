@@ -6,6 +6,7 @@ import com.kitchenledger.service.ImportDuplicateFinder;
 import com.kitchenledger.service.ImportExtractService;
 import com.kitchenledger.service.ImportService;
 import com.kitchenledger.service.RecipeService;
+import com.kitchenledger.service.subtitles.SubtitleService;
 import com.kitchenledger.web.dto.ImportCommitRequest;
 import com.kitchenledger.web.dto.ImportCommitResponse;
 import com.kitchenledger.web.dto.ImportExtractResponse;
@@ -36,16 +37,19 @@ public class ImportController {
     private final ImportDuplicateFinder duplicateFinder;
     private final RecipeService recipeService;
     private final ImportExtractService extractService;
+    private final SubtitleService subtitles;
 
     public ImportController(
             ImportService importService,
             ImportDuplicateFinder duplicateFinder,
             RecipeService recipeService,
-            ImportExtractService extractService) {
+            ImportExtractService extractService,
+            SubtitleService subtitles) {
         this.importService = importService;
         this.duplicateFinder = duplicateFinder;
         this.recipeService = recipeService;
         this.extractService = extractService;
+        this.subtitles = subtitles;
     }
 
     /** Dry run: parses and reports problems and likely duplicates without writing anything. */
@@ -97,5 +101,26 @@ public class ImportController {
     public record ExtractRequest(
             @NotNull Long templateId, String text, @Size(max = 2048) String sourceUrl,
             @Size(max = 64) String requestId) {
+    }
+
+    /** Whether "Get subtitles" is available (yt-dlp set up), for every signed-in user. */
+    @GetMapping("/subtitles")
+    public SubtitleService.Status subtitleStatus() {
+        return subtitles.status();
+    }
+
+    /** A YouTube link → its subtitles as timestamped text for the source box. */
+    @PostMapping("/subtitles")
+    public SubtitleService.Subtitles fetchSubtitles(@Valid @RequestBody SubtitleRequest request) {
+        return subtitles.fetch(CurrentUser.requireId(), request.url(), request.requestId());
+    }
+
+    @PostMapping("/subtitles/{requestId}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelSubtitles(@PathVariable String requestId) {
+        subtitles.cancel(CurrentUser.requireId(), requestId);
+    }
+
+    public record SubtitleRequest(@Size(max = 2048) String url, @Size(max = 64) String requestId) {
     }
 }

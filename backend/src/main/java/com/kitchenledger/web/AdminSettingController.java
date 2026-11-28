@@ -4,6 +4,8 @@ import com.kitchenledger.service.AppSettingService;
 import com.kitchenledger.service.SourceThumbnailService;
 import com.kitchenledger.service.llm.LlmClient;
 import com.kitchenledger.service.llm.LlmSettingsService;
+import com.kitchenledger.service.subtitles.SubtitleService;
+import com.kitchenledger.service.subtitles.SubtitleSettingsService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -24,16 +26,52 @@ public class AdminSettingController {
     private final SourceThumbnailService thumbnails;
     private final LlmSettingsService llmSettings;
     private final LlmClient llmClient;
+    private final SubtitleSettingsService subtitleSettings;
+    private final SubtitleService subtitles;
 
     public AdminSettingController(
             AppSettingService settings,
             SourceThumbnailService thumbnails,
             LlmSettingsService llmSettings,
-            LlmClient llmClient) {
+            LlmClient llmClient,
+            SubtitleSettingsService subtitleSettings,
+            SubtitleService subtitles) {
         this.settings = settings;
         this.thumbnails = thumbnails;
         this.llmSettings = llmSettings;
         this.llmClient = llmClient;
+        this.subtitleSettings = subtitleSettings;
+        this.subtitles = subtitles;
+    }
+
+    @GetMapping("/subtitles")
+    public SubtitleSettingsService.View getSubtitles() {
+        return subtitleSettings.view();
+    }
+
+    @PutMapping("/subtitles")
+    public SubtitleSettingsService.View setSubtitles(@Valid @RequestBody SubtitleSettingsRequest request) {
+        return subtitleSettings.save(request.toUpdate());
+    }
+
+    /** Runs "yt-dlp --version" with the path in the form, saved or not. */
+    @PostMapping("/subtitles/test")
+    public SubtitleService.Check testSubtitles(@Valid @RequestBody SubtitleSettingsRequest request) {
+        return subtitles.test(subtitleSettings.candidate(request.toUpdate()));
+    }
+
+    /** Runs "yt-dlp -U" with the saved settings. */
+    @PostMapping("/subtitles/update")
+    public SubtitleService.Check updateYtDlp() {
+        return subtitles.update();
+    }
+
+    public record SubtitleSettingsRequest(
+            @Size(max = 500) String ytdlpPath, Boolean useProxy, @Size(max = 200) String languages) {
+
+        SubtitleSettingsService.Update toUpdate() {
+            return new SubtitleSettingsService.Update(ytdlpPath, useProxy, languages);
+        }
     }
 
     @GetMapping("/llm")
