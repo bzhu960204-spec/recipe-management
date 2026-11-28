@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Check, Copy, Minus, Plus, X } from 'lucide-react';
 import * as Checkbox from '@radix-ui/react-checkbox';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,8 @@ interface Props {
   checked: Set<number>;
   onToggle: (id: number) => void;
   compact?: boolean;
+  /** Extra header buttons next to Copy (the detail page's "Add to list"). */
+  actions?: ReactNode;
 }
 
 const MULTIPLIERS = [
@@ -60,6 +62,7 @@ export function IngredientPanel({
   checked,
   onToggle,
   compact = false,
+  actions,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [anchorFor, setAnchorFor] = useState<number | null>(null);
@@ -144,6 +147,7 @@ export function IngredientPanel({
               {copied ? 'Copied' : 'Copy'}
             </Button>
           )}
+          {actions}
         </div>
       </header>
 

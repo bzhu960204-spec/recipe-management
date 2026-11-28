@@ -33,12 +33,14 @@ public record RecipeUpsertRequest(
         @Valid List<IngredientInput> ingredients,
         @Valid List<StepInput> steps,
         /** Set by the importer so the original document survives future schema changes. */
-        String importPayload) {
+        String importPayload,
+        /** Per serving; null or all-empty clears it. */
+        @Valid Nutrition nutrition) {
 
     /** Same content with the cook's own fields swapped in; used when an import overwrites a recipe. */
     public RecipeUpsertRequest withPersonalData(String personalNotes, Boolean isFavorite, String uploadedImageKey) {
         return new RecipeUpsertRequest(title, description, source, imageUrl, uploadedImageKey, servings, times,
-                difficulty, isFavorite, personalNotes, tips, category, ingredients, steps, importPayload);
+                difficulty, isFavorite, personalNotes, tips, category, ingredients, steps, importPayload, nutrition);
     }
 
     public record SourceInput(

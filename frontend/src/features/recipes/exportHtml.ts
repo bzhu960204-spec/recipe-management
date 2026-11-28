@@ -1,6 +1,7 @@
 import { toast } from 'sonner';
 import { getToken } from '@/lib/api';
 import { formatAmount, formatDuration, formatMinutes } from '@/lib/quantity';
+import { hasNutrition, nutritionLabel, nutritionParts } from '@/lib/nutrition';
 import type { Ingredient, RecipeDetail, Step } from '@/lib/types';
 
 /** Escapes text so recipe content can never break out of the generated markup. */
@@ -81,7 +82,16 @@ function ingredientLine(ingredient: Ingredient): string {
   );
 }
 
-function ingredientsColumn(ingredients: Ingredient[], hasBase: boolean): string {
+function nutritionBlock(recipe: RecipeDetail, hasBase: boolean): string {
+  if (!hasNutrition(recipe.nutrition)) return '';
+  return (
+    `<p class="nutrition"><span class="nutrition-label">Nutrition &middot; ` +
+    `${esc(nutritionLabel(recipe.nutrition.source, hasBase))}</span>` +
+    `${esc(nutritionParts(recipe.nutrition).join(' · '))}</p>`
+  );
+}
+
+function ingredientsColumn(ingredients: Ingredient[], hasBase: boolean, nutrition = ''): string {
   const grouped = new Map<string, Ingredient[]>();
   ingredients.forEach((ingredient) => {
     const key = ingredient.section ?? '';
@@ -111,7 +121,7 @@ function ingredientsColumn(ingredients: Ingredient[], hasBase: boolean): string 
       </div>`
     : '';
 
-  return `<section class="ingredients-col" id="ingredients-col"><h2>Ingredients</h2>${scaler}${blocks}</section>`;
+  return `<section class="ingredients-col" id="ingredients-col"><h2>Ingredients</h2>${scaler}${blocks}${nutrition}</section>`;
 }
 
 async function methodColumn(steps: Step[], byId: Map<number, Ingredient>): Promise<string> {
@@ -230,6 +240,9 @@ const STYLES = `
   ul.ingredients input { margin-top: 4px; width: 16px; height: 16px; accent-color: var(--accent); }
   ul.ingredients li.done .ing-text { text-decoration: line-through; opacity: .5; }
   .amount { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .nutrition { margin: 16px 0 0; font-size: 13px; line-height: 1.5; }
+  .nutrition-label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+    font-weight: 700; color: var(--muted); }
   .note { color: var(--muted); }
   .tag { display: inline-block; margin-left: 6px; font-size: 10px; text-transform: uppercase;
     letter-spacing: .04em; padding: 1px 6px; border-radius: 999px; background: var(--pill); color: var(--muted); }
@@ -452,7 +465,10 @@ export async function buildRecipeHtml(recipe: RecipeDetail): Promise<string> {
     ? `<div class="tags"><span class="tag-pill">${esc(recipe.category.name)}</span></div>`
     : '';
   const description = recipe.description ? `<p class="desc">${esc(recipe.description)}</p>` : '';
-  const ingredients = recipe.ingredients.length > 0 ? ingredientsColumn(recipe.ingredients, hasBase) : '';
+  const ingredients =
+    recipe.ingredients.length > 0
+      ? ingredientsColumn(recipe.ingredients, hasBase, nutritionBlock(recipe, hasBase))
+      : '';
   const method = recipe.steps.length > 0 ? await methodColumn(recipe.steps, byId) : '';
   const tabs =
     ingredients && method

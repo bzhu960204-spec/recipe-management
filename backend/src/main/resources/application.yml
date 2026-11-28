@@ -71,6 +71,12 @@ kitchen-ledger:
     username: ${KL_ADMIN_USERNAME:admin}
     password: ${KL_ADMIN_PASSWORD:changeit}
     display-name: Administrator
+  # Built-in recipe extraction through an OpenAI-compatible service. Normally set under Settings → LLM;
+  # these environment variables win when set, so the API key can stay out of the database (and backups).
+  llm:
+    base-url: ${KL_LLM_BASE_URL:}
+    api-key: ${KL_LLM_API_KEY:}
+    model: ${KL_LLM_MODEL:}
 
 logging:
   level:

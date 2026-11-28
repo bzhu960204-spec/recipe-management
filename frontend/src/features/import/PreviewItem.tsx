@@ -6,6 +6,7 @@ import { Card, Chip } from '@/components/ui/primitives';
 import type { ImportChoice } from '@/lib/importPlan';
 import { toPreviewRecipe } from '@/lib/importPlan';
 import { formatMinutes, scaleFactor } from '@/lib/quantity';
+import { hasNutrition, nutritionLabel, nutritionParts } from '@/lib/nutrition';
 import type { ImportPreviewItem, RecipeUpsert } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { StepCard } from '../cook/StepCard';
@@ -70,6 +71,7 @@ export function PreviewItem({
     `${recipe.steps?.length ?? 0} steps`,
     recipe.times?.totalMinutes ? formatMinutes(recipe.times.totalMinutes) : null,
     recipe.category ?? null,
+    recipe.nutrition?.kcal != null ? `${Math.round(recipe.nutrition.kcal)} kcal` : null,
   ].filter(Boolean);
 
   return (
@@ -188,6 +190,14 @@ function ReadOnlyRecipe({ recipe }: { recipe: RecipeUpsert }) {
         }
         compact
       />
+      {hasNutrition(recipe.nutrition) && (
+        <p className="text-sm">
+          <span className="mr-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Nutrition · {nutritionLabel(recipe.nutrition.source, baseServings != null && baseServings > 0)}
+          </span>
+          {nutritionParts(recipe.nutrition).join(' · ')}
+        </p>
+      )}
       <ol className="space-y-4">
         {steps.map((step, index) => (
           <li key={step.id}>

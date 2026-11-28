@@ -23,8 +23,8 @@ interface Props {
   recipeId: number;
   /** Present when editing an existing log. */
   log?: CookLog;
-  /** Starting values for a new log (Cook Mode passes the servings it used and how long it took). */
-  defaults?: { servings?: number | null; notes?: string };
+  /** Starting values for a new log (Cook Mode passes the servings it used and how long it took; the plan its date). */
+  defaults?: { servings?: number | null; notes?: string; cookedOn?: string };
   onClose: () => void;
   onSaved?: (log: CookLog) => void;
 }

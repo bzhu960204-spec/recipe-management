@@ -2,6 +2,8 @@ package com.kitchenledger.web;
 
 import com.kitchenledger.service.AppSettingService;
 import com.kitchenledger.service.SourceThumbnailService;
+import com.kitchenledger.service.llm.LlmClient;
+import com.kitchenledger.service.llm.LlmSettingsService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -20,10 +22,48 @@ public class AdminSettingController {
 
     private final AppSettingService settings;
     private final SourceThumbnailService thumbnails;
+    private final LlmSettingsService llmSettings;
+    private final LlmClient llmClient;
 
-    public AdminSettingController(AppSettingService settings, SourceThumbnailService thumbnails) {
+    public AdminSettingController(
+            AppSettingService settings,
+            SourceThumbnailService thumbnails,
+            LlmSettingsService llmSettings,
+            LlmClient llmClient) {
         this.settings = settings;
         this.thumbnails = thumbnails;
+        this.llmSettings = llmSettings;
+        this.llmClient = llmClient;
+    }
+
+    @GetMapping("/llm")
+    public LlmSettingsService.View getLlm() {
+        return llmSettings.view();
+    }
+
+    @PutMapping("/llm")
+    public LlmSettingsService.View setLlm(@Valid @RequestBody LlmRequest request) {
+        return llmSettings.save(request.toUpdate());
+    }
+
+    /** Tries the settings in the form, saved or not; a blank API key means "the saved one". */
+    @PostMapping("/llm/test")
+    public LlmClient.TestResult testLlm(@Valid @RequestBody LlmRequest request) {
+        return llmClient.test(llmSettings.candidate(request.toUpdate()));
+    }
+
+    public record LlmRequest(
+            @Size(max = 500) String baseUrl,
+            @Size(max = 200) String model,
+            Integer timeoutSeconds,
+            Boolean useProxy,
+            @Size(max = 500) String apiKey,
+            Boolean clearApiKey) {
+
+        LlmSettingsService.Update toUpdate() {
+            return new LlmSettingsService.Update(
+                    baseUrl, model, timeoutSeconds, useProxy, apiKey, Boolean.TRUE.equals(clearApiKey));
+        }
     }
 
     @GetMapping("/proxy")

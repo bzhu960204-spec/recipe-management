@@ -1,17 +1,20 @@
 package com.kitchenledger.service;
 
 import com.kitchenledger.domain.Difficulty;
+import com.kitchenledger.domain.NutritionSource;
 import com.kitchenledger.domain.Recipe;
 import com.kitchenledger.domain.RecipeIngredient;
 import com.kitchenledger.domain.RecipeStep;
 import com.kitchenledger.domain.User;
 import com.kitchenledger.repository.CookLogRepository;
+import com.kitchenledger.repository.MealPlanEntryRepository;
 import com.kitchenledger.repository.RecipeRepository;
 import com.kitchenledger.repository.RecipeSpecifications;
 import com.kitchenledger.repository.UserRepository;
 import com.kitchenledger.service.ingredient.UnitNormalizer;
 import com.kitchenledger.web.dto.ImportCommitRequest;
 import com.kitchenledger.web.dto.ImportCommitResponse;
+import com.kitchenledger.web.dto.Nutrition;
 import com.kitchenledger.web.dto.RecipeDetailResponse;
 import com.kitchenledger.web.dto.RecipeSummaryResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
@@ -31,6 +34,8 @@ import org.springframework.data.jpa.repository.query.QueryUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,6 +51,7 @@ public class RecipeService {
 
     private final RecipeRepository recipeRepository;
     private final CookLogRepository cookLogRepository;
+    private final MealPlanEntryRepository mealPlanRepository;
     private final UserRepository userRepository;
     private final CategoryService categoryService;
     private final ImageStorageService imageStorage;
@@ -54,12 +60,14 @@ public class RecipeService {
     public RecipeService(
             RecipeRepository recipeRepository,
             CookLogRepository cookLogRepository,
+            MealPlanEntryRepository mealPlanRepository,
             UserRepository userRepository,
             CategoryService categoryService,
             ImageStorageService imageStorage,
             EntityManager entityManager) {
         this.recipeRepository = recipeRepository;
         this.cookLogRepository = cookLogRepository;
+        this.mealPlanRepository = mealPlanRepository;
         this.userRepository = userRepository;
         this.categoryService = categoryService;
         this.imageStorage = imageStorage;
@@ -255,6 +263,8 @@ public class RecipeService {
         String imageKey = recipe.getImageKey();
         // The database cascades the log rows; their photos have to be collected before they disappear.
         List<String> logImageKeys = cookLogRepository.findImageKeysByRecipeId(recipeId);
+        // Planned meals outlive the recipe as free text under its name.
+        mealPlanRepository.keepTitle(recipeId, recipe.getTitle());
         recipeRepository.delete(recipe);
         imageStorage.deleteAfterCommit(imageKey);
         logImageKeys.forEach(imageStorage::deleteAfterCommit);
@@ -279,6 +289,14 @@ public class RecipeService {
         Recipe recipe = require(ownerId, recipeId);
         recipe.setPersonalNotes(blankToNull(notes));
         return RecipeDetailResponse.from(recipe);
+    }
+
+    /** Saves (or, when empty, clears) just the nutrition, e.g. an estimate the cook accepted. */
+    @Transactional
+    public RecipeDetailResponse setNutrition(Long ownerId, Long recipeId, Nutrition nutrition) {
+        Recipe recipe = require(ownerId, recipeId);
+        applyNutrition(recipe, nutrition);
+        return RecipeDetailResponse.from(recipeRepository.saveAndFlush(recipe));
     }
 
     @Transactional
@@ -339,10 +357,60 @@ public class RecipeService {
         });
 
         applyTimes(recipe, request.times());
+        applyNutrition(recipe, request.nutrition());
 
         recipe.setCategory(categoryService.resolveOrCreate(ownerId, request.category()));
 
         applyIngredientsAndSteps(recipe, request);
+    }
+
+    /**
+     * Stores the numbers rounded to one decimal. Without an explicit source, numbers the recipe already
+     * had keep their source and anything else counts as typed in by hand (MANUAL).
+     */
+    private static void applyNutrition(Recipe recipe, Nutrition nutrition) {
+        if (nutrition == null || nutrition.isEmpty()) {
+            setNutrition(recipe, new Nutrition(null, null, null, null, null, null, null));
+            return;
+        }
+        Nutrition rounded = new Nutrition(round(nutrition.kcal()), round(nutrition.proteinG()),
+                round(nutrition.fatG()), round(nutrition.carbsG()), round(nutrition.fiberG()),
+                round(nutrition.sodiumMg()), nutrition.source());
+        NutritionSource source = rounded.source();
+        if (source == null) {
+            Nutrition current = Nutrition.from(recipe);
+            source = current != null && current.source() != null && sameValues(current, rounded)
+                    ? current.source()
+                    : NutritionSource.MANUAL;
+        }
+        setNutrition(recipe, rounded.withSource(source));
+    }
+
+    private static void setNutrition(Recipe recipe, Nutrition nutrition) {
+        recipe.setNutritionKcal(nutrition.kcal());
+        recipe.setNutritionProteinG(nutrition.proteinG());
+        recipe.setNutritionFatG(nutrition.fatG());
+        recipe.setNutritionCarbsG(nutrition.carbsG());
+        recipe.setNutritionFiberG(nutrition.fiberG());
+        recipe.setNutritionSodiumMg(nutrition.sodiumMg());
+        recipe.setNutritionSource(nutrition.source());
+    }
+
+    private static boolean sameValues(Nutrition a, Nutrition b) {
+        List<BigDecimal> left = a.values().toList();
+        List<BigDecimal> right = b.values().toList();
+        for (int index = 0; index < left.size(); index++) {
+            BigDecimal x = left.get(index);
+            BigDecimal y = right.get(index);
+            if (x == null ? y != null : y == null || x.compareTo(y) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static BigDecimal round(BigDecimal value) {
+        return value == null ? null : value.setScale(1, RoundingMode.HALF_UP);
     }
 
     private void applyTimes(Recipe recipe, RecipeUpsertRequest.TimesInput times) {

@@ -1,7 +1,8 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { BookOpen, ChefHat, Download, FileCode2, Settings } from 'lucide-react';
+import { BookOpen, CalendarDays, ChefHat, Download, FileCode2, Settings, ShoppingCart } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeMenu } from '@/components/ThemeMenu';
+import { useShoppingCount } from '@/features/shopping/queries';
 
 /**
  * The nav rail is the extension socket: shipping meal planning or a shopping list later
@@ -11,10 +12,14 @@ const NAV_ITEMS = [
   { to: '/recipes', label: 'Recipes', icon: BookOpen },
   { to: '/import', label: 'Import', icon: Download },
   { to: '/templates', label: 'Templates', icon: FileCode2 },
+  { to: '/plan', label: 'Plan', icon: CalendarDays },
+  { to: '/shopping', label: 'Shopping', icon: ShoppingCart },
 ];
 
 export function AppShell() {
   const items = NAV_ITEMS;
+  const shoppingCount = useShoppingCount();
+  const badgeFor = (to: string) => (to === '/shopping' && shoppingCount > 0 ? shoppingCount : undefined);
 
   return (
     <div className="flex h-[100dvh] overflow-hidden bg-background">
@@ -24,7 +29,7 @@ export function AppShell() {
         </span>
 
         {items.map((item) => (
-          <RailLink key={item.to} to={item.to} label={item.label} icon={item.icon} />
+          <RailLink key={item.to} to={item.to} label={item.label} icon={item.icon} badge={badgeFor(item.to)} />
         ))}
 
         <div className="mt-auto flex flex-col items-center gap-1">
@@ -49,7 +54,10 @@ export function AppShell() {
               )
             }
           >
-            <item.icon className="size-5" />
+            <span className="relative">
+              <item.icon className="size-5" />
+              <Badge count={badgeFor(item.to)} />
+            </span>
             {item.label}
           </NavLink>
         ))}
@@ -62,10 +70,12 @@ function RailLink({
   to,
   label,
   icon: Icon,
+  badge,
 }: {
   to: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
 }) {
   return (
     <NavLink
@@ -78,8 +88,21 @@ function RailLink({
         )
       }
     >
-      <Icon className="size-5" />
+      <span className="relative">
+        <Icon className="size-5" />
+        <Badge count={badge} />
+      </span>
       {label}
     </NavLink>
+  );
+}
+
+/** Small count on a nav icon, e.g. how many shopping lines are still to buy. */
+function Badge({ count }: { count?: number }) {
+  if (!count) return null;
+  return (
+    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 text-primary-foreground">
+      {count > 99 ? '99+' : count}
+    </span>
   );
 }

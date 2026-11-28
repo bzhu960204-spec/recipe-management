@@ -1,8 +1,9 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Bookmark,
+  CalendarPlus,
   ChefHat,
   Clock,
   ExternalLink,
@@ -10,6 +11,7 @@ import {
   Gauge,
   ImagePlus,
   Pencil,
+  ShoppingCart,
   Star,
   Trash2,
   Users,
@@ -38,6 +40,7 @@ import { StepCard } from '@/features/cook/StepCard';
 import { clearCookSession, useCookSession } from '@/features/cook/useCookSession';
 import { openRecipeHtml } from './exportHtml';
 import { IngredientPanel } from './IngredientPanel';
+import { NutritionCard } from './NutritionCard';
 import {
   useDeleteRecipe,
   useRecipe,
@@ -49,6 +52,8 @@ import {
 } from './queries';
 import { CookLogSection } from '@/features/cooklog/CookLogSection';
 import { useCookLogs } from '@/features/cooklog/queries';
+import { AddToListDialog } from '@/features/shopping/AddToListDialog';
+import { AddToPlanDialog } from '@/features/plan/AddToPlanDialog';
 import { cookedTimes, formatCookedOn, stars } from '@/lib/cookLog';
 import { useNotesAutoSave } from './useNotesAutoSave';
 import { VideoEmbed, type VideoEmbedHandle } from './VideoEmbed';
@@ -68,6 +73,8 @@ export function RecipeDetail({ id }: { id: number }) {
 
   const { notes, setNotes, status: notesStatus, retry: retryNotes } = useNotesAutoSave(id, recipe);
   const video = useRef<VideoEmbedHandle>(null);
+  const [addingToList, setAddingToList] = useState(false);
+  const [planning, setPlanning] = useState(false);
   useDocumentTitle(recipe?.id === id ? recipe.title : null);
 
   // Ticked ingredients and the chosen servings live in the cook session shared with Cook Mode (U5.1).
@@ -150,6 +157,15 @@ export function RecipeDetail({ id }: { id: number }) {
                 onClick={() => toggleWantToCook.mutate({ id: recipe.id, wantToCook: !recipe.wantToCook })}
               >
                 <Bookmark className={cn(recipe.wantToCook && 'fill-current')} />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Add to plan"
+                title="Plan"
+                onClick={() => setPlanning(true)}
+              >
+                <CalendarPlus />
               </Button>
               <Button
                 variant="outline"
@@ -274,19 +290,30 @@ export function RecipeDetail({ id }: { id: number }) {
           </div>
         )}
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,320px)_1fr]">
-          <IngredientPanel
-            ingredients={recipe.ingredients}
-            servings={servings}
-            baseServings={recipe.baseServings}
-            servingUnit={recipe.servingUnit}
-            factor={factor}
-            onServingsChange={(value) => updateCook((s, at) => setCookServings(s, value, at))}
-            scaledBy={cookSession?.scaledBy}
-            onScaleTo={(value, scaledBy) => updateCook((s, at) => scaleToIngredient(s, value, scaledBy, at))}
-            onResetServings={() => updateCook((s, at) => resetServings(s, at))}
-            checked={checked}
-            onToggle={(ingredientId) => updateCook((s, at) => toggleCookIngredient(s, ingredientId, at))}
-          />
+          <div>
+            <IngredientPanel
+              ingredients={recipe.ingredients}
+              servings={servings}
+              baseServings={recipe.baseServings}
+              servingUnit={recipe.servingUnit}
+              factor={factor}
+              onServingsChange={(value) => updateCook((s, at) => setCookServings(s, value, at))}
+              scaledBy={cookSession?.scaledBy}
+              onScaleTo={(value, scaledBy) => updateCook((s, at) => scaleToIngredient(s, value, scaledBy, at))}
+              onResetServings={() => updateCook((s, at) => resetServings(s, at))}
+              checked={checked}
+              onToggle={(ingredientId) => updateCook((s, at) => toggleCookIngredient(s, ingredientId, at))}
+              actions={
+                recipe.ingredients.length > 0 ? (
+                  <Button variant="ghost" size="sm" onClick={() => setAddingToList(true)} title="Add to shopping list">
+                    <ShoppingCart />
+                    Add to list
+                  </Button>
+                ) : null
+              }
+            />
+            <NutritionCard key={recipe.id} recipe={recipe} />
+          </div>
 
           <section>
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Method</h2>
@@ -320,6 +347,10 @@ export function RecipeDetail({ id }: { id: number }) {
           </section>
         )}
         <CookLogSection recipeId={recipe.id} servings={recipe.baseServings ? servings : null} />
+        {addingToList && (
+          <AddToListDialog recipe={recipe} servings={servings} factor={factor} onClose={() => setAddingToList(false)} />
+        )}
+        {planning && <AddToPlanDialog recipe={recipe} servings={servings} onClose={() => setPlanning(false)} />}
         <section className="mt-10">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">My notes</h2>
           <p className="mb-2 text-xs text-muted-foreground">

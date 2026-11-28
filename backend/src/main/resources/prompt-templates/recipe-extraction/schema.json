@@ -51,6 +51,20 @@
         "ingredients": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ingredient" } },
         "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
         "notes": { "type": "string" },
+        "nutrition": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Nutrition for ONE serving. Copy it when the source gives it. Otherwise estimate it from the ingredients and amounts, but only when you can do so with reasonable confidence; leave nutrition out rather than guess wildly. Omit any single value you cannot estimate. When servings is unknown, give the whole recipe and set perServing to false.",
+          "properties": {
+            "perServing": { "type": "boolean", "default": true },
+            "kcal": { "type": "number", "minimum": 0, "description": "Energy in kcal." },
+            "proteinG": { "type": "number", "minimum": 0, "description": "Protein in grams." },
+            "fatG": { "type": "number", "minimum": 0, "description": "Fat in grams." },
+            "carbsG": { "type": "number", "minimum": 0, "description": "Carbohydrate in grams." },
+            "fiberG": { "type": "number", "minimum": 0, "description": "Dietary fibre in grams." },
+            "sodiumMg": { "type": "number", "minimum": 0, "description": "Sodium in milligrams." }
+          }
+        },
         "favorite": { "type": "boolean" }
       }
     },

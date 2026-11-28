@@ -5,6 +5,8 @@ export class ApiError extends Error {
     readonly status: number,
     message: string,
     readonly fieldErrors?: Record<string, string>,
+    /** The whole problem response, for endpoints that send more than a message (e.g. the model's reply). */
+    readonly body?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -22,14 +24,15 @@ export function setToken(token: string | null) {
 async function toError(response: Response): Promise<ApiError> {
   let detail = response.statusText;
   let fieldErrors: Record<string, string> | undefined;
+  let body: Record<string, unknown> | undefined;
   try {
-    const body = await response.json();
-    detail = body.detail ?? body.message ?? detail;
-    fieldErrors = body.fieldErrors;
+    body = await response.json();
+    detail = (body?.detail as string | undefined) ?? (body?.message as string | undefined) ?? detail;
+    fieldErrors = body?.fieldErrors as Record<string, string> | undefined;
   } catch {
     // A non-JSON error body is not worth surfacing; the status already tells the story.
   }
-  return new ApiError(response.status, detail, fieldErrors);
+  return new ApiError(response.status, detail, fieldErrors, body);
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -55,8 +58,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
-  post: <T>(path: string, body?: unknown) =>
-    request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
+  /** `signal` lets the caller abort a long request (e.g. LLM extraction). */
+  post: <T>(path: string, body?: unknown, options: { signal?: AbortSignal } = {}) =>
+    request<T>(path, {
+      method: 'POST',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options.signal,
+    }),
   /** `keepalive` lets the request finish after the page is closed (unlike sendBeacon, it keeps the auth header). */
   put: <T>(path: string, body?: unknown, options: { keepalive?: boolean } = {}) =>
     request<T>(path, {

@@ -1,8 +1,10 @@
 package com.kitchenledger.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kitchenledger.domain.NutritionSource;
 import com.kitchenledger.service.ingredient.IngredientParser;
 import com.kitchenledger.web.dto.ImportPreviewResponse;
+import com.kitchenledger.web.dto.Nutrition;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,61 @@ class ImportServiceTest {
 
         assertThat(recipe.notes()).isEqualTo("Less salt next time");
         assertThat(recipe.tips()).isEqualTo("Cold water");
+    }
+
+    @Test
+    @DisplayName("nutrition is read from numbers and number-like text; negative or unreadable values warn at their path")
+    void nutritionIsReadLeniently() {
+        ImportPreviewResponse.Item item = importService.preview(importService.readJson("""
+                {"title": "Fish", "ingredients": ["fish"], "steps": ["Fry"], "servings": 2,
+                 "nutrition": {"perServing": true, "kcal": "1,200 kcal", "proteinG": 32.25, "fatG": -3,
+                               "carbs": "约55g", "fiberG": "some", "sugarG": 4}}
+                """)).items().get(0);
+
+        Nutrition nutrition = item.recipe().nutrition();
+        assertThat(nutrition.kcal()).isEqualByComparingTo("1200");
+        assertThat(nutrition.proteinG()).isEqualByComparingTo("32.3");
+        assertThat(nutrition.fatG()).isNull();
+        assertThat(nutrition.carbsG()).isEqualByComparingTo("55");
+        assertThat(nutrition.fiberG()).isNull();
+        assertThat(nutrition.sodiumMg()).isNull();
+        assertThat(nutrition.source()).isEqualTo(NutritionSource.IMPORTED);
+        assertThat(item.warnings()).extracting(ImportPreviewResponse.Warning::path)
+                .containsExactlyInAnyOrder("nutrition", "nutrition.fatG", "nutrition.fiberG");
+    }
+
+    @Test
+    @DisplayName("whole-recipe nutrition is divided by the servings; without servings it stays as given")
+    void wholeRecipeNutritionIsDivided() {
+        RecipeUpsertRequest serves4 = importOne("""
+                {"title": "Fish", "ingredients": ["fish"], "steps": ["Fry"], "servings": {"amount": 4},
+                 "nutrition": {"perServing": false, "kcal": 2000, "proteinG": 90}}
+                """);
+        RecipeUpsertRequest unknown = importOne("""
+                {"title": "Fish", "ingredients": ["fish"], "steps": ["Fry"],
+                 "nutrition": {"perServing": false, "kcal": 2000}}
+                """);
+        RecipeUpsertRequest none = importOne("""
+                {"title": "Fish", "ingredients": ["fish"], "steps": ["Fry"], "nutrition": {"kcal": null}}
+                """);
+
+        assertThat(serves4.nutrition().kcal()).isEqualByComparingTo("500");
+        assertThat(serves4.nutrition().proteinG()).isEqualByComparingTo("22.5");
+        assertThat(unknown.nutrition().kcal()).isEqualByComparingTo("2000");
+        assertThat(none.nutrition()).isNull();
+    }
+
+    @Test
+    @DisplayName("the app's own export keeps the recorded nutrition source")
+    void appExportKeepsNutritionSource() {
+        RecipeUpsertRequest recipe = importOne("""
+                {"format": "kitchen-ledger/recipes", "version": 3, "recipes": [
+                  {"title": "Fish", "steps": ["Fry"], "ingredients": ["fish"],
+                   "nutrition": {"kcal": 450, "source": "MANUAL"}}
+                ]}
+                """);
+
+        assertThat(recipe.nutrition().source()).isEqualTo(NutritionSource.MANUAL);
     }
 
     @Test

@@ -6,9 +6,11 @@ import { commitSummary, toCommitItems, type ImportChoice } from '@/lib/importPla
 import type { ImportPreview, RecipeUpsert } from '@/lib/types';
 import { useDocumentTitle } from '@/lib/useDocumentTitle';
 import { useImportCommit, useImportPreview, useImportPreviewFile } from '../recipes/queries';
+import { ExtractCard } from './ExtractCard';
 import { PasteCard } from './PasteCard';
 import { PreviewList, type EditingState } from './PreviewList';
 import { PromptCard } from './PromptCard';
+import { useLlmStatus } from './queries';
 
 /** The templates page hands over an example JSON; the list page's drop dialog hands over a finished preview. */
 interface ImportRouteState {
@@ -32,6 +34,9 @@ export function ImportPage() {
   const previewJson = useImportPreview();
   const previewFile = useImportPreviewFile();
   const commit = useImportCommit();
+  const llm = useLlmStatus();
+  const [external, setExternal] = useState(false);
+  const builtIn = llm.data?.enabled === true && !external;
 
   function handleError(cause: unknown) {
     setPreview(null);
@@ -85,13 +90,38 @@ export function ImportPage() {
       <div className="mx-auto max-w-3xl px-5 py-8">
         <h1 className="text-2xl font-bold">Import recipes</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Copy the prompt, run it with a transcript in your LLM, then paste the answer back here. Nothing is saved until
-          you review the preview.
+          {builtIn
+            ? 'Paste a transcript or any recipe text and extract it here, or bring JSON from elsewhere. '
+            : 'Copy the prompt, run it with a transcript in your LLM, then paste the answer back here. '}
+          Nothing is saved until you review the preview.
         </p>
 
         <div className="mt-6 space-y-4">
-          <PromptCard />
+          {builtIn ? (
+            <ExtractCard
+              model={llm.data?.model}
+              onUseExternal={() => setExternal(true)}
+              onResult={(result) => {
+                setText(result.json);
+                setError(null);
+                showPreview(result);
+                const seconds = Math.round(result.elapsedMs / 1000);
+                toast.success(
+                  `${result.model} found ${result.recipeCount} ${result.recipeCount === 1 ? 'recipe' : 'recipes'} in ${seconds}s. Check ${result.recipeCount === 1 ? 'it' : 'them'} below.`,
+                );
+              }}
+              onUseReply={(reply) => {
+                setText(reply);
+                setPreview(null);
+                setError(null);
+                toast('The answer is in the paste box. Fix it, then press Preview.');
+              }}
+            />
+          ) : (
+            <PromptCard onUseBuiltIn={llm.data?.enabled ? () => setExternal(false) : undefined} />
+          )}
           <PasteCard
+            title={builtIn ? '② Check the JSON (or paste your own)' : undefined}
             text={text}
             onTextChange={setText}
             busy={previewJson.isPending || previewFile.isPending}

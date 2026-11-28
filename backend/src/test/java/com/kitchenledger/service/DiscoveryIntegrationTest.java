@@ -51,7 +51,7 @@ class DiscoveryIntegrationTest extends IntegrationTestSupport {
     private Long recipe(String title, String category, Integer minutes, IngredientInput... ingredients) {
         return recipeService.create(adminId(), new RecipeUpsertRequest(title, null, null, null, null, null,
                 minutes == null ? null : new RecipeUpsertRequest.TimesInput(null, null, minutes),
-                null, null, null, null, category, List.of(ingredients), List.of(), null)).id();
+                null, null, null, null, category, List.of(ingredients), List.of(), null, null)).id();
     }
 
     private static RecipeService.SearchFilters filters(String query, Integer maxMinutes, List<String> have) {

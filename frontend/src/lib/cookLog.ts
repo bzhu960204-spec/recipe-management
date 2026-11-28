@@ -24,9 +24,12 @@ export function toCookLogForm(log: CookLog): CookLogForm {
   };
 }
 
-export function newCookLogForm(today: string, defaults: { servings?: number | null; notes?: string } = {}) {
+export function newCookLogForm(
+  today: string,
+  defaults: { servings?: number | null; notes?: string; cookedOn?: string } = {},
+) {
   return {
-    cookedOn: today,
+    cookedOn: defaults.cookedOn ?? today,
     rating: null,
     servings: defaults.servings == null ? '' : String(defaults.servings),
     notes: defaults.notes ?? '',

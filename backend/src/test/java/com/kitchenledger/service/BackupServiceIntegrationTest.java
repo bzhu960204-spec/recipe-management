@@ -36,7 +36,7 @@ class BackupServiceIntegrationTest extends IntegrationTestSupport {
         Long owner = adminId();
         RecipeDetailResponse kept = recipeService.create(owner, new RecipeUpsertRequest(
                 "Backed up", null, null, null, null, null, null, null, null, "mine", "from the video", null,
-                List.of(), List.of(), null));
+                List.of(), List.of(), null, null));
         String imageKey = imageStorage.store(PNG);
         recipeService.setImageKey(owner, kept.id(), imageKey);
 

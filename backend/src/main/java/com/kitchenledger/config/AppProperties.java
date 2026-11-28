@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.List;
 
 @ConfigurationProperties(prefix = "kitchen-ledger")
-public record AppProperties(Jwt jwt, Storage storage, Backup backup, Security security, Admin admin) {
+public record AppProperties(Jwt jwt, Storage storage, Backup backup, Security security, Admin admin, Llm llm) {
 
     public record Jwt(String secret, long expirationMinutes, String issuer) {
     }
@@ -20,5 +20,9 @@ public record AppProperties(Jwt jwt, Storage storage, Backup backup, Security se
     }
 
     public record Admin(String username, String password, String displayName) {
+    }
+
+    /** LLM settings from the environment; any non-blank value wins over the one saved in Settings. */
+    public record Llm(String baseUrl, String apiKey, String model) {
     }
 }

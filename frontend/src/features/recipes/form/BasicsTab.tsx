@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { FileJson } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input, Select, Textarea } from '@/components/ui/input';
 import { Card } from '@/components/ui/primitives';
-import type { Draft } from '@/lib/recipeDraft';
+import { NUTRIENTS } from '@/lib/nutrition';
+import { nutritionFieldPatch, type Draft } from '@/lib/recipeDraft';
 import type { Difficulty, SourceType } from '@/lib/types';
 import { isYouTubeUrl } from '@/lib/youtube';
 import { Field } from './parts';
@@ -15,9 +17,14 @@ interface Props {
   patch: (changes: Partial<Draft>) => void;
   categorySuggestions: string[];
   onImportJson: () => void;
+  /** Field path an import warning points at; opens the nutrition group when it is inside. */
+  focus?: string;
 }
 
-export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: Props) {
+export function BasicsTab({ draft, patch, categorySuggestions, onImportJson, focus }: Props) {
+  const filled = NUTRIENTS.filter(({ key }) => draft.nutrition[key].trim() !== '').length;
+  // Open from the start (not in an effect) so a warning's focus can reach the input on first render.
+  const [nutritionOpen, setNutritionOpen] = useState(() => filled > 0 || (focus ?? '').startsWith('nutrition'));
   return (
     <Card className="space-y-4 p-5">
       <div className="flex justify-end">
@@ -156,6 +163,34 @@ export function BasicsTab({ draft, patch, categorySuggestions, onImportJson }: P
           placeholder="https://…"
         />
       </Field>
+
+      <details
+        className="rounded-[var(--radius-card)] border border-border p-3"
+        open={nutritionOpen}
+        onToggle={(event) => setNutritionOpen(event.currentTarget.open)}
+        data-path="nutrition"
+      >
+        <summary className="cursor-pointer text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Nutrition (per serving)
+          {!nutritionOpen && filled > 0 && <span className="ml-2 normal-case tracking-normal">· {filled} set</span>}
+        </summary>
+        <p className="mt-2 text-[11px] text-muted-foreground">
+          Estimates for one serving; for the whole recipe when Serves is blank. Editing marks them as yours.
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {NUTRIENTS.map(({ key, label, unit }) => (
+            <Field key={key} label={`${label} (${unit})`} compact path={`nutrition.${key}`}>
+              <Input
+                type="number"
+                min={0}
+                step="any"
+                value={draft.nutrition[key]}
+                onChange={(event) => patch(nutritionFieldPatch(draft, key, event.target.value))}
+              />
+            </Field>
+          ))}
+        </div>
+      </details>
     </Card>
   );
 }

@@ -5,6 +5,8 @@ import type {
   ImportCommitItem,
   ImportCommitResult,
   ImportPreview,
+  Nutrition,
+  NutritionEstimate,
   Page,
   RecipeDetail,
   RecipeSummary,
@@ -160,6 +162,22 @@ export function useRecipeImageFromSource() {
       client.setQueryData(['recipe', recipe.id], recipe);
       void client.invalidateQueries({ queryKey: ['recipes'] });
     },
+  });
+}
+
+/** Asks the built-in LLM; the result is only a preview until it is saved with useSaveNutrition. */
+export function useEstimateNutrition() {
+  return useMutation({
+    mutationFn: (id: number) => api.post<NutritionEstimate>(`/api/recipes/${id}/nutrition/estimate`),
+  });
+}
+
+export function useSaveNutrition() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, nutrition }: { id: number; nutrition: Nutrition }) =>
+      api.put<RecipeDetail>(`/api/recipes/${id}/nutrition`, nutrition),
+    onSuccess: (recipe) => client.setQueryData(['recipe', recipe.id], recipe),
   });
 }
 

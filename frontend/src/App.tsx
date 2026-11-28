@@ -6,9 +6,11 @@ import { RequireAuth } from '@/features/auth/RequireAuth';
 import { CookModePage } from '@/features/cook/CookModePage';
 import { WidthMatrixPage } from '@/features/dev/WidthMatrixPage';
 import { ImportPage } from '@/features/import/ImportPage';
+import { PlanPage } from '@/features/plan/PlanPage';
 import { RecipeEditorPage } from '@/features/recipes/RecipeEditorPage';
 import { RecipesPage } from '@/features/recipes/RecipesPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { ShoppingPage } from '@/features/shopping/ShoppingPage';
 import { TemplatesPage } from '@/features/templates/TemplatesPage';
 import { useAuthStore } from '@/stores/auth';
 
@@ -57,6 +59,8 @@ export default function App() {
           <Route path="/recipes/:id/edit" element={<RecipeEditorPage />} />
           <Route path="/import" element={<ImportPage />} />
           <Route path="/templates" element={<TemplatesPage />} />
+          <Route path="/plan" element={<PlanPage />} />
+          <Route path="/shopping" element={<ShoppingPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/recipes" replace />} />

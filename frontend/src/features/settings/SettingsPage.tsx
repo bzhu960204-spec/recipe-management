@@ -6,6 +6,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Card } from '@/components/ui/primitives';
 import { UsersSection } from '@/features/admin/UsersSection';
 import { BackupSection } from '@/features/admin/BackupSection';
+import { LlmSection } from '@/features/admin/LlmSection';
 import { ServerProxySection } from '@/features/admin/ServerProxySection';
 import { ApiError, api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -116,6 +117,7 @@ export function SettingsPage() {
         {user?.role === 'ADMIN' && (
           <>
             <BackupSection />
+            <LlmSection />
             <ServerProxySection />
             <UsersSection currentUserId={user.id} />
           </>

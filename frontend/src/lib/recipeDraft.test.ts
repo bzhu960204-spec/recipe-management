@@ -4,6 +4,7 @@ import {
   groupIngredients,
   moveRowBetweenGroups,
   newIngredient,
+  nutritionFieldPatch,
   toDraft,
   toUpsert,
   type IngredientDraft,
@@ -28,6 +29,7 @@ describe('toDraft / toUpsert', () => {
       notes: null,
       tips: 'Rest the chicken before slicing.',
       category: 'chicken',
+      nutrition: { kcal: 520, proteinG: 32, fatG: 18, carbsG: 55, fiberG: null, sodiumMg: 900, source: 'ESTIMATED' },
       ingredients: [
         {
           ref: 'flour',
@@ -161,5 +163,48 @@ describe('moveRowBetweenGroups', () => {
   it('returns the original groups when the target is unknown', () => {
     const groups = groupIngredients([row('a')]);
     expect(moveRowBetweenGroups(groups, groups[0].rows[0].uid, 'missing')).toBe(groups);
+  });
+});
+
+describe('nutrition in the editor', () => {
+  const base: RecipeUpsert = {
+    title: 'Fish',
+    nutrition: { kcal: 520, proteinG: 32.5, fatG: null, source: 'IMPORTED' },
+  };
+
+  it('keeps the source of untouched numbers and turns blank inputs into null', () => {
+    const draft = toDraft(base);
+    expect(draft.nutrition.kcal).toBe('520');
+    expect(draft.nutrition.fatG).toBe('');
+
+    expect(toUpsert(draft).nutrition).toEqual({
+      kcal: 520,
+      proteinG: 32.5,
+      fatG: null,
+      carbsG: null,
+      fiberG: null,
+      sodiumMg: null,
+      source: 'IMPORTED',
+    });
+  });
+
+  it("marks edited numbers as the cook's own and drops negative or unreadable ones", () => {
+    let draft = toDraft(base);
+    draft = { ...draft, ...nutritionFieldPatch(draft, 'kcal', '480') };
+    draft = { ...draft, ...nutritionFieldPatch(draft, 'fatG', '-2') };
+
+    const nutrition = toUpsert(draft).nutrition;
+    expect(nutrition?.source).toBe('MANUAL');
+    expect(nutrition?.kcal).toBe(480);
+    expect(nutrition?.fatG).toBeNull();
+  });
+
+  it('clears the nutrition when every input is blank', () => {
+    let draft = toDraft(base);
+    draft = { ...draft, ...nutritionFieldPatch(draft, 'kcal', '') };
+    draft = { ...draft, ...nutritionFieldPatch(draft, 'proteinG', ' ') };
+
+    expect(toUpsert(draft).nutrition).toBeNull();
+    expect(toDraft({ title: 'None' }).nutrition.source).toBeNull();
   });
 });

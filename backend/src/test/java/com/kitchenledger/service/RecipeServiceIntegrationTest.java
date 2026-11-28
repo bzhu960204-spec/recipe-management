@@ -54,7 +54,7 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
     private static RecipeUpsertRequest recipe(
             String title, String description, List<IngredientInput> ingredients, List<StepInput> steps) {
         return new RecipeUpsertRequest(title, description, null, null, null, null, null, null, null,
-                null, null, null, ingredients, steps, null);
+                null, null, null, ingredients, steps, null, null);
     }
 
     @Test
@@ -150,7 +150,7 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
         RecipeUpsertRequest incoming = new RecipeUpsertRequest("Fish v2", null, null, null, null, null, null,
                 null, false, "imported notes", "Cold batter", null,
                 List.of(ingredient("fish", "Cod"), ingredient("flour", "Flour")),
-                List.of(step("Coat", "flour"), step("Fry", "fish")), null);
+                List.of(step("Coat", "flour"), step("Fry", "fish")), null, null);
 
         ImportCommitResponse result = recipeService.commitImport(owner, List.of(
                 new ImportCommitRequest.Item(incoming, ImportCommitRequest.Action.REPLACE, original.id()),
@@ -196,7 +196,7 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
         Long owner = adminId();
         RecipeUpsertRequest request = new RecipeUpsertRequest("Counted", null, null, null, null, null, null,
                 null, null, null, null, "Soups",
-                List.of(ingredient("a", "A"), ingredient("b", "B")), List.of(), null);
+                List.of(ingredient("a", "A"), ingredient("b", "B")), List.of(), null, null);
         recipeService.create(owner, request);
 
         RecipeSummaryResponse summary = search(owner, "Counted").get(0);
@@ -222,7 +222,7 @@ class RecipeServiceIntegrationTest extends IntegrationTestSupport {
     private static RecipeUpsertRequest timed(String title, Integer totalMinutes) {
         return new RecipeUpsertRequest(title, null, null, null, null, null,
                 totalMinutes == null ? null : new RecipeUpsertRequest.TimesInput(null, null, totalMinutes),
-                null, null, null, null, null, List.of(), List.of(), null);
+                null, null, null, null, null, List.of(), List.of(), null, null);
     }
 
     private List<RecipeSummaryResponse> search(Long owner, String query) {

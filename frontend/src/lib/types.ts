@@ -100,9 +100,32 @@ export interface RecipeDetail extends Omit<RecipeSummary, 'ingredientCount'> {
   personalNotes?: string | null;
   /** Advice that came with the source; separate from the cook's own personalNotes. */
   tips?: string | null;
+  /** Per serving (the whole recipe when baseServings is unset); absent when there is none. */
+  nutrition?: Nutrition | null;
   ingredients: Ingredient[];
   steps: Step[];
   createdAt: string;
+}
+
+/** Where nutrition numbers came from. All of them are estimates. */
+export type NutritionSource = 'IMPORTED' | 'ESTIMATED' | 'MANUAL';
+
+export interface Nutrition {
+  kcal?: number | null;
+  proteinG?: number | null;
+  fatG?: number | null;
+  carbsG?: number | null;
+  fiberG?: number | null;
+  sodiumMg?: number | null;
+  /** On a write, null lets the server decide: unchanged numbers keep theirs, edited ones become MANUAL. */
+  source?: NutritionSource | null;
+}
+
+/** A preview from the built-in LLM; saved only when the cook accepts it. */
+export interface NutritionEstimate {
+  nutrition: Nutrition;
+  model: string;
+  elapsedMs: number;
 }
 
 export interface Page<T> {
@@ -111,6 +134,39 @@ export interface Page<T> {
   totalPages: number;
   number: number;
   size: number;
+}
+
+export interface ShoppingItem {
+  id: number;
+  name: string;
+  quantity?: number | null;
+  unit?: string | null;
+  checked: boolean;
+  note?: string | null;
+  sources: Array<{ id: number; title: string }>;
+}
+
+export type MealSlot = 'BREAKFAST' | 'LUNCH' | 'DINNER';
+
+/** A dish planned for a meal. Free text ("Takeaway") when `recipeId` is absent. Dates are yyyy-mm-dd. */
+export interface MealPlanEntry {
+  id: number;
+  planDate: string;
+  slot: MealSlot;
+  sortOrder: number;
+  recipeId?: number | null;
+  title: string;
+  imageKey?: string | null;
+  imageUrl?: string | null;
+  totalMinutes?: number | null;
+  servings?: number | null;
+  baseServings?: number | null;
+  servingUnit?: string | null;
+  /** Set once the meal was logged as cooked from the plan. */
+  cookLogId?: number | null;
+  cookedOn?: string | null;
+  /** When its ingredients went on the shopping list. */
+  shoppedAt?: string | null;
 }
 
 /** One time a recipe was cooked. `cookedOn` is an ISO date (yyyy-mm-dd). */
@@ -160,6 +216,19 @@ export interface ImportPreviewItem {
 export interface ImportPreview {
   recipeCount: number;
   items: ImportPreviewItem[];
+}
+
+/** Whether built-in extraction is set up (Settings → LLM), and with which model. */
+export interface LlmStatus {
+  enabled: boolean;
+  model?: string | null;
+}
+
+/** A preview made by the built-in LLM, plus the JSON it came from and how long the model took. */
+export interface ImportExtractResult extends ImportPreview {
+  json: string;
+  model: string;
+  elapsedMs: number;
 }
 
 export type ImportAction = 'CREATE' | 'REPLACE' | 'SKIP';
@@ -213,6 +282,7 @@ export interface RecipeUpsert {
     uses?: string[];
   }>;
   importPayload?: string | null;
+  nutrition?: Nutrition | null;
 }
 
 /** The schema text is absent in the history index, which carries metadata only. */

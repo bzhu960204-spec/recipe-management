@@ -46,6 +46,9 @@ class BuiltinTemplateTest {
         assertThat(recipe.steps()).isNotEmpty();
         assertThat(recipe.steps()).anyMatch(step -> step.videoSeconds() != null);
         assertThat(recipe.category()).isNotBlank();
+        assertThat(recipe.nutrition()).isNotNull();
+        assertThat(recipe.nutrition().kcal()).isNotNull();
+        assertThat(recipe.nutrition().sodiumMg()).isNotNull();
     }
 
     @Test

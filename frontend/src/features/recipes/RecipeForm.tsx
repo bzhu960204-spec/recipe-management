@@ -258,6 +258,7 @@ export function RecipeForm({
           patch={patch}
           categorySuggestions={suggestions}
           onImportJson={() => setJsonImport('basics')}
+          focus={focus ?? undefined}
         />
       )}
 

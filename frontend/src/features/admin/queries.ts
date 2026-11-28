@@ -74,6 +74,55 @@ export function useTestProxy() {
   });
 }
 
+/** The key itself never comes back: only whether one is saved and its last four characters. */
+export interface LlmSetting {
+  baseUrl: string | null;
+  model: string | null;
+  timeoutSeconds: number;
+  useProxy: boolean;
+  apiKeySet: boolean;
+  apiKeyHint: string | null;
+  baseUrlFromEnvironment: boolean;
+  apiKeyFromEnvironment: boolean;
+  modelFromEnvironment: boolean;
+}
+
+/** `apiKey` blank keeps the saved key; `clearApiKey` removes it. */
+export interface LlmSettingInput {
+  baseUrl: string | null;
+  model: string | null;
+  timeoutSeconds: number;
+  useProxy: boolean;
+  apiKey: string | null;
+  clearApiKey: boolean;
+}
+
+export function useLlmSetting(enabled: boolean) {
+  return useQuery({
+    queryKey: ['admin', 'llm'],
+    queryFn: () => api.get<LlmSetting>('/api/admin/settings/llm'),
+    enabled,
+  });
+}
+
+export function useUpdateLlmSetting() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: LlmSettingInput) => api.put<LlmSetting>('/api/admin/settings/llm', input),
+    onSuccess: (data) => {
+      client.setQueryData(['admin', 'llm'], data);
+      // The Import page decides between "Extract" and "Copy prompt" from this.
+      void client.invalidateQueries({ queryKey: ['llm-status'] });
+    },
+  });
+}
+
+export function useTestLlm() {
+  return useMutation({
+    mutationFn: (input: LlmSettingInput) => api.post<ProxyTestResult>('/api/admin/settings/llm/test', input),
+  });
+}
+
 export type BackupKind = 'AUTO' | 'MANUAL' | 'PRE_RESTORE';
 
 export interface BackupInfo {

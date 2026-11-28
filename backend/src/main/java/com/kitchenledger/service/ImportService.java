@@ -4,22 +4,27 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kitchenledger.domain.Difficulty;
+import com.kitchenledger.domain.NutritionSource;
 import com.kitchenledger.domain.SourceType;
 import com.kitchenledger.service.ingredient.IngredientParser;
 import com.kitchenledger.service.ingredient.ParsedIngredient;
 import com.kitchenledger.web.dto.ImportPreviewResponse;
 import com.kitchenledger.web.dto.ImportPreviewResponse.Warning;
+import com.kitchenledger.web.dto.Nutrition;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
 import com.kitchenledger.web.error.BadRequestException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Normalises loosely-shaped import JSON into the strict write model, collecting warnings
@@ -33,7 +38,16 @@ public class ImportService {
             "title", "name", "description", "summary", "source", "sourceUrl", "sourceName", "sourceType",
             "url", "imageUrl", "image", "servings", "serves", "yield", "times", "prepMinutes", "cookMinutes",
             "totalMinutes", "prepTime", "cookTime", "totalTime", "difficulty", "category",
-            "ingredients", "steps", "instructions", "notes", "personalNotes", "tips", "favorite", "schemaVersion");
+            "ingredients", "steps", "instructions", "notes", "personalNotes", "tips", "favorite", "schemaVersion",
+            "nutrition");
+
+    private static final Set<String> KNOWN_NUTRITION_KEYS = Set.of(
+            "perServing", "source", "kcal", "calories", "energyKcal", "proteinG", "protein", "fatG", "fat",
+            "carbsG", "carbs", "carbohydrates", "carbohydratesG", "fiberG", "fiber", "fibre", "fibreG",
+            "sodiumMg", "sodium");
+
+    /** The first number in text such as "520 kcal" or "约 32.5g"; a leading minus is kept so it can be refused. */
+    private static final Pattern NUTRIENT_NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?");
 
     /** Marker written by the app's own JSON export (see frontend recipeExport.ts). */
     private static final String APP_EXPORT_FORMAT = "kitchen-ledger/recipes";
@@ -80,7 +94,8 @@ public class ImportService {
         }
     }
 
-    private List<JsonNode> extractRecipeNodes(JsonNode root) {
+    /** The recipe objects in an import payload: an array, {"recipes": [...]}, or a single recipe. */
+    List<JsonNode> extractRecipeNodes(JsonNode root) {
         List<JsonNode> nodes = new ArrayList<>();
         if (root == null || root.isNull()) {
             return nodes;
@@ -115,6 +130,7 @@ public class ImportService {
 
         String personalNotes = appExport ? text(node, "notes", "personalNotes") : text(node, "personalNotes");
         String tips = appExport ? text(node, "tips") : text(node, "tips", "notes");
+        RecipeUpsertRequest.ServingsInput servings = readServings(node, warnings);
 
         return new RecipeUpsertRequest(
                 title,
@@ -122,7 +138,7 @@ public class ImportService {
                 readSource(node, warnings),
                 readImageUrl(node, warnings),
                 null,
-                readServings(node, warnings),
+                servings,
                 readTimes(node, warnings),
                 readDifficulty(node, warnings),
                 node.path("favorite").asBoolean(false),
@@ -131,12 +147,106 @@ public class ImportService {
                 readCategory(node),
                 readIngredients(node, warnings),
                 readSteps(node, warnings),
-                node.toString());
+                node.toString(),
+                readImportedNutrition(node.get("nutrition"), servings, appExport, warnings));
     }
 
     private static RecipeUpsertRequest placeholder(JsonNode node) {
         return new RecipeUpsertRequest("Untitled recipe", null, null, null, null, null, null, null, null,
-                null, null, null, List.of(), List.of(), node.toString());
+                null, null, null, List.of(), List.of(), node.toString(), null);
+    }
+
+    /** Imported numbers are IMPORTED, except in the app's own export, which keeps whatever it recorded. */
+    private Nutrition readImportedNutrition(
+            JsonNode value, RecipeUpsertRequest.ServingsInput servings, boolean appExport, List<Warning> warnings) {
+        Nutrition nutrition = readNutrition(value, servings == null ? null : servings.amount(), warnings);
+        if (nutrition == null) {
+            return null;
+        }
+        NutritionSource source = NutritionSource.IMPORTED;
+        if (appExport && value.path("source").isTextual()) {
+            try {
+                source = NutritionSource.valueOf(value.get("source").asText().trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                // An unknown label still came in with the file: IMPORTED.
+            }
+        }
+        return nutrition.withSource(source);
+    }
+
+    /**
+     * Reads a loose {@code nutrition} object: numbers, or text such as "520" / "520 kcal" / "1,200". Values
+     * are per serving; with {@code "perServing": false} they are divided by {@code servings} when that is
+     * known (otherwise they stay as the whole recipe, which is what a recipe without servings means anyway).
+     * Unusable values are left out with a warning whose path is {@code nutrition.<key>}. Null when nothing
+     * usable is left. The source is left unset for the caller.
+     */
+    public Nutrition readNutrition(JsonNode value, BigDecimal servings, List<Warning> warnings) {
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (!value.isObject()) {
+            warn(warnings, "nutrition", "Nutrition was not an object and was ignored");
+            return null;
+        }
+        List<String> unknown = new ArrayList<>();
+        value.fieldNames().forEachRemaining(name -> {
+            if (!KNOWN_NUTRITION_KEYS.contains(name)) {
+                unknown.add(name);
+            }
+        });
+        if (!unknown.isEmpty()) {
+            warn(warnings, "nutrition", "Ignored unrecognised nutrition field(s): " + String.join(", ", unknown));
+        }
+
+        BigDecimal divisor = !value.path("perServing").asBoolean(true) && servings != null
+                && servings.signum() > 0 ? servings : null;
+        Nutrition nutrition = new Nutrition(
+                nutrient(value, "kcal", divisor, warnings, "calories", "energyKcal"),
+                nutrient(value, "proteinG", divisor, warnings, "protein"),
+                nutrient(value, "fatG", divisor, warnings, "fat"),
+                nutrient(value, "carbsG", divisor, warnings, "carbs", "carbohydrates", "carbohydratesG"),
+                nutrient(value, "fiberG", divisor, warnings, "fiber", "fibre", "fibreG"),
+                nutrient(value, "sodiumMg", divisor, warnings, "sodium"),
+                null);
+        return nutrition.isEmpty() ? null : nutrition;
+    }
+
+    private BigDecimal nutrient(
+            JsonNode holder, String key, BigDecimal divisor, List<Warning> warnings, String... aliases) {
+        JsonNode value = holder.get(key);
+        for (int index = 0; (value == null || value.isNull()) && index < aliases.length; index++) {
+            value = holder.get(aliases[index]);
+        }
+        if (value == null || value.isNull() || (value.isTextual() && value.asText().isBlank())) {
+            return null;
+        }
+        String path = "nutrition." + key;
+        BigDecimal number = null;
+        if (value.isNumber()) {
+            number = value.decimalValue();
+        } else if (value.isTextual()) {
+            Matcher matcher = NUTRIENT_NUMBER.matcher(value.asText().replaceAll("(?<=\\d),(?=\\d{3}\\b)", ""));
+            if (matcher.find()) {
+                number = new BigDecimal(matcher.group());
+            }
+        }
+        if (number == null) {
+            warn(warnings, path, "Could not read " + path + " from '" + value.asText() + "'; left blank");
+            return null;
+        }
+        if (number.signum() < 0) {
+            warn(warnings, path, path + " cannot be negative (" + number.toPlainString() + "); left blank");
+            return null;
+        }
+        if (divisor != null) {
+            number = number.divide(divisor, 1, RoundingMode.HALF_UP);
+        }
+        if (number.compareTo(new BigDecimal(Nutrition.MAX)) > 0) {
+            warn(warnings, path, path + " is implausibly large (" + number.toPlainString() + "); left blank");
+            return null;
+        }
+        return number.setScale(1, RoundingMode.HALF_UP);
     }
 
     private void reportUnknownKeys(JsonNode node, List<Warning> warnings) {

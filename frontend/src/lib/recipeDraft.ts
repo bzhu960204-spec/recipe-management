@@ -1,6 +1,10 @@
 import type { BasicsPayload, ImportMode, IngredientPayload } from '@/lib/sectionImport';
-import type { Difficulty, RecipeUpsert, SourceType } from '@/lib/types';
+import { NUTRIENTS, type NutrientKey } from '@/lib/nutrition';
+import type { Difficulty, Nutrition, NutritionSource, RecipeUpsert, SourceType } from '@/lib/types';
 import { formatVideoTime, parseVideoTime } from '@/lib/youtube';
+
+/** The editor's nutrition inputs as typed; `source` turns MANUAL as soon as a value is edited. */
+export type NutritionDraft = Record<NutrientKey, string> & { source: NutritionSource | null };
 
 export interface IngredientDraft {
   uid: string;
@@ -47,6 +51,7 @@ export interface Draft {
   notes: string;
   tips: string;
   category: string;
+  nutrition: NutritionDraft;
   ingredients: IngredientDraft[];
   steps: StepDraft[];
   importPayload: string | null;
@@ -111,6 +116,29 @@ export function newStep(): StepDraft {
   };
 }
 
+export function toNutritionDraft(value: Nutrition | null | undefined): NutritionDraft {
+  const draft = { source: value?.source ?? null } as NutritionDraft;
+  for (const { key } of NUTRIENTS) draft[key] = numberText(value?.[key]);
+  return draft;
+}
+
+/** Null when every input is blank, which clears the recipe's nutrition. */
+export function fromNutritionDraft(draft: NutritionDraft): Nutrition | null {
+  const nutrition: Nutrition = { source: draft.source };
+  let any = false;
+  for (const { key } of NUTRIENTS) {
+    const value = numberOrNull(draft[key]);
+    nutrition[key] = value != null && value >= 0 ? value : null;
+    any ||= nutrition[key] != null;
+  }
+  return any ? nutrition : null;
+}
+
+/** Typing a value makes the whole set the cook's own (MANUAL). */
+export function nutritionFieldPatch(draft: Draft, key: NutrientKey, value: string): Partial<Draft> {
+  return { nutrition: { ...draft.nutrition, [key]: value, source: 'MANUAL' } };
+}
+
 export function toDraft(value: RecipeUpsert): Draft {
   const ingredients: IngredientDraft[] = (value.ingredients ?? []).map((ingredient) => ({
     uid: nextUid(),
@@ -151,6 +179,7 @@ export function toDraft(value: RecipeUpsert): Draft {
     notes: text(value.notes),
     tips: text(value.tips),
     category: text(value.category),
+    nutrition: toNutritionDraft(value.nutrition),
     ingredients,
     steps: (value.steps ?? []).map((step) => ({
       uid: nextUid(),
@@ -196,6 +225,7 @@ export function toUpsert(draft: Draft): RecipeUpsert {
     notes: blankToNull(draft.notes),
     tips: blankToNull(draft.tips),
     category: blankToNull(draft.category),
+    nutrition: fromNutritionDraft(draft.nutrition),
     ingredients: ingredients.map((ingredient) => ({
       ref: ingredient.ref,
       rawText: ingredient.rawText,

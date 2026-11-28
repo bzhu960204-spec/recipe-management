@@ -34,7 +34,7 @@ class ImportDuplicateFinderTest {
 
     private static RecipeUpsertRequest imported(String title, String sourceUrl) {
         return new RecipeUpsertRequest(title, null, new RecipeUpsertRequest.SourceInput(sourceUrl, null, null),
-                null, null, null, null, null, null, null, null, null, List.of(), List.of(), null);
+                null, null, null, null, null, null, null, null, null, List.of(), List.of(), null, null);
     }
 
     @Test

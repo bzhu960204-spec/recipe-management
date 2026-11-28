@@ -48,7 +48,7 @@ class CookLogServiceIntegrationTest extends IntegrationTestSupport {
 
     private Long recipe(Long owner, String title) {
         return recipeService.create(owner, new RecipeUpsertRequest(title, null, null, null, null, null, null, null,
-                null, null, null, null, List.of(), List.of(), null)).id();
+                null, null, null, null, List.of(), List.of(), null, null)).id();
     }
 
     private static CookLogRequest cooked(LocalDate on, Integer rating) {

@@ -6,6 +6,8 @@ import { Card } from '@/components/ui/primitives';
 import { extractJson } from '@/lib/jsonClean';
 
 interface Props {
+  /** Defaults to the external-LLM wording; built-in extraction fills the box itself. */
+  title?: string;
   text: string;
   onTextChange: (text: string) => void;
   busy: boolean;
@@ -21,7 +23,16 @@ const NOT_JSON = 'That is not valid JSON. Check for a trailing comma or a missin
  * Step ②: paste the model's answer. A paste that replaces the whole box (or the clipboard button)
  * is cleaned and previewed straight away; typing still waits for the Preview button.
  */
-export function PasteCard({ text, onTextChange, busy, error, onError, onPreview, onFile }: Props) {
+export function PasteCard({
+  title = '② Paste the result',
+  text,
+  onTextChange,
+  busy,
+  error,
+  onError,
+  onPreview,
+  onFile,
+}: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [cleaned, setCleaned] = useState(false);
 
@@ -70,9 +81,10 @@ export function PasteCard({ text, onTextChange, busy, error, onError, onPreview,
 
   return (
     <Card className="p-4">
-      <h2 className="mb-2 text-sm font-semibold">② Paste the result</h2>
+      <h2 className="mb-2 text-sm font-semibold">{title}</h2>
       <Textarea
         rows={10}
+        aria-label="Recipe JSON"
         className="font-mono text-xs"
         placeholder='Paste the model output here, code fences and all: { "title": "Shoyu Chicken", ... }'
         value={text}

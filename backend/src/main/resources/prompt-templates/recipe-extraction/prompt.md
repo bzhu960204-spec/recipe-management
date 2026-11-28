@@ -28,6 +28,8 @@ One recipe is one JSON object. For several recipes, return `{"recipes": [ ... ]}
   "ingredients":  [ingredient]  (required)
   "steps":        [step]        (required)
   "notes":        string   tips that are not a step: substitutions, storage, warnings
+  "nutrition":    { "perServing": true, "kcal": number, "proteinG": number, "fatG": number,
+                    "carbsG": number, "fiberG": number, "sodiumMg": number }
 }
 
 ingredient = {
@@ -70,6 +72,10 @@ step = {
 7. Use `section` whenever the recipe has parts — batter, marinade, sauce — for both
    ingredients and steps.
 8. Times are whole minutes; step durations are **seconds**.
+9. `nutrition` is for **one serving**. Copy it if the source states it; otherwise estimate it
+   from the ingredients, but only when you can do so with reasonable confidence. Leave out
+   any value you cannot estimate. Without known servings, give the whole recipe and set
+   `"perServing": false`.
 
 ## Reading a video transcript
 

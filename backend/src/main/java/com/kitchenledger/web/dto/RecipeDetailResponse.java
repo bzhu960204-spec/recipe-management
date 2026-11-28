@@ -30,6 +30,8 @@ public record RecipeDetailResponse(
         LocalDate lastCookedOn,
         String personalNotes,
         String tips,
+        /** Null when the recipe has none. */
+        Nutrition nutrition,
         RecipeSummaryResponse.CategoryRef category,
         List<IngredientResponse> ingredients,
         List<StepResponse> steps,
@@ -58,6 +60,7 @@ public record RecipeDetailResponse(
                 recipe.getLastCookedOn(),
                 recipe.getPersonalNotes(),
                 recipe.getTips(),
+                Nutrition.from(recipe),
                 RecipeSummaryResponse.CategoryRef.from(recipe.getCategory()),
                 recipe.getIngredients().stream().map(IngredientResponse::from).toList(),
                 recipe.getSteps().stream().map(StepResponse::from).toList(),

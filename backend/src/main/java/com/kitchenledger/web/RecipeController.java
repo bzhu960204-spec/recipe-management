@@ -4,8 +4,10 @@ import com.kitchenledger.domain.Difficulty;
 import com.kitchenledger.repository.SearchText;
 import com.kitchenledger.security.CurrentUser;
 import com.kitchenledger.service.ImageStorageService;
+import com.kitchenledger.service.NutritionEstimateService;
 import com.kitchenledger.service.RecipeService;
 import com.kitchenledger.service.SourceThumbnailService;
+import com.kitchenledger.web.dto.Nutrition;
 import com.kitchenledger.web.dto.RecipeDetailResponse;
 import com.kitchenledger.web.dto.RecipeSummaryResponse;
 import com.kitchenledger.web.dto.RecipeUpsertRequest;
@@ -39,12 +41,15 @@ public class RecipeController {
     private final RecipeService recipeService;
     private final ImageStorageService imageStorage;
     private final SourceThumbnailService sourceThumbnails;
+    private final NutritionEstimateService nutritionEstimates;
 
     public RecipeController(
-            RecipeService recipeService, ImageStorageService imageStorage, SourceThumbnailService sourceThumbnails) {
+            RecipeService recipeService, ImageStorageService imageStorage, SourceThumbnailService sourceThumbnails,
+            NutritionEstimateService nutritionEstimates) {
         this.recipeService = recipeService;
         this.imageStorage = imageStorage;
         this.sourceThumbnails = sourceThumbnails;
+        this.nutritionEstimates = nutritionEstimates;
     }
 
     @GetMapping
@@ -132,6 +137,18 @@ public class RecipeController {
     @PutMapping("/{id}/notes")
     public RecipeDetailResponse setNotes(@PathVariable Long id, @RequestBody NotesRequest request) {
         return recipeService.setNotes(CurrentUser.requireId(), id, request.notes());
+    }
+
+    /** A preview from the built-in LLM; nothing is saved until the page PUTs it back. */
+    @PostMapping("/{id}/nutrition/estimate")
+    public NutritionEstimateService.Estimate estimateNutrition(@PathVariable Long id) {
+        return nutritionEstimates.estimate(CurrentUser.requireId(), id);
+    }
+
+    /** Saves just the nutrition (e.g. an accepted estimate); an empty body clears it. */
+    @PutMapping("/{id}/nutrition")
+    public RecipeDetailResponse setNutrition(@PathVariable Long id, @Valid @RequestBody Nutrition nutrition) {
+        return recipeService.setNutrition(CurrentUser.requireId(), id, nutrition);
     }
 
     @PostMapping("/{id}/image")

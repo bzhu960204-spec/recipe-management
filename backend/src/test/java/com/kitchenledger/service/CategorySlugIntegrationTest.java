@@ -37,7 +37,7 @@ class CategorySlugIntegrationTest extends IntegrationTestSupport {
 
     private static RecipeUpsertRequest inCategory(String title, String category) {
         return new RecipeUpsertRequest(title, null, null, null, null, null, null, null, null, null, null,
-                category, List.of(), List.of(), null);
+                category, List.of(), List.of(), null, null);
     }
 
     @Test

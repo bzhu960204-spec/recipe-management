@@ -99,6 +99,29 @@ public class Recipe {
     @Lob
     private String tips;
 
+    /** Nutrition per serving (one of {@link #baseServings}; the whole recipe when that is unset). */
+    @Column(name = "nutrition_kcal", precision = 8, scale = 1)
+    private BigDecimal nutritionKcal;
+
+    @Column(name = "nutrition_protein_g", precision = 8, scale = 1)
+    private BigDecimal nutritionProteinG;
+
+    @Column(name = "nutrition_fat_g", precision = 8, scale = 1)
+    private BigDecimal nutritionFatG;
+
+    @Column(name = "nutrition_carbs_g", precision = 8, scale = 1)
+    private BigDecimal nutritionCarbsG;
+
+    @Column(name = "nutrition_fiber_g", precision = 8, scale = 1)
+    private BigDecimal nutritionFiberG;
+
+    @Column(name = "nutrition_sodium_mg", precision = 8, scale = 1)
+    private BigDecimal nutritionSodiumMg;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "nutrition_source", length = 16)
+    private NutritionSource nutritionSource;
+
     /** Read-only count so list pages never load every ingredient row just to show a number. */
     @Formula("(select count(*) from recipe_ingredients ri where ri.recipe_id = id)")
     private int ingredientCount;
